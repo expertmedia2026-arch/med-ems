@@ -252,7 +252,7 @@ Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'staff'])->grou
         ->middleware(['role:admin,doctor', 'module:appointments'])
         ->name('appointments.show');
 
-    // Read-only completed consultation details are available to administrators and the assigned doctor.
+    // Read-only completed consultation details are available to administrators and doctors in the same hospital.
     Route::get('consultations/history/{visit}', [ConsultationController::class, 'history'])
         ->middleware('role:admin,doctor')
         ->name('consultations.history');

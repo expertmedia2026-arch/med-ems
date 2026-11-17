@@ -33,6 +33,27 @@
             <p class="text-xs text-slate-500">A password setup link will be sent to the new administrator.</p>
         </section>
     @endif
+    <section class="rounded-xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+        <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div>
+                <p class="text-xs font-bold uppercase tracking-[.14em] text-slate-500">Current saved configuration</p>
+                <p class="mt-1 text-sm font-semibold text-slate-900">{{ count($enabledModules) }} module{{ count($enabledModules) === 1 ? '' : 's' }} enabled</p>
+                <div class="mt-3 flex flex-wrap gap-2">
+                    @forelse ($enabledModules as $module)
+                        <span class="rounded-full border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-[#a70e1a]">{{ $modules[$module] ?? str($module)->headline() }}</span>
+                    @empty
+                        <span class="text-sm text-slate-500">No optional modules are currently enabled.</span>
+                    @endforelse
+                </div>
+            </div>
+            @unless ($hospital->isStandalonePharmacy())
+                <div class="rounded-lg border border-slate-200 bg-white px-4 py-3 sm:text-right">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Admission workflow</p>
+                    <p class="mt-1 font-bold text-slate-900">{{ str($admissionTemplate)->headline() }} template</p>
+                </div>
+            @endunless
+        </div>
+    </section>
     <form method="POST" action="{{ route('global-admin.hospitals.update', $hospital) }}" class="space-y-7 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 lg:p-8">
         @csrf
         @method('PUT')
@@ -43,8 +64,8 @@
             <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
                 @foreach ($modules as $key => $label)
                     @continue($hospital->isStandalonePharmacy() && ! in_array($key, ['pharmacy', 'staff_roster', 'finance_reports'], true))
-                    <label class="flex items-center gap-2 rounded-lg border border-slate-200 p-3 text-sm">
-                        <input type="checkbox" name="modules[]" value="{{ $key }}" @checked($key === 'pharmacy' || in_array($key, old('modules', $enabledModules), true)) @disabled($hospital->isStandalonePharmacy() && $key === 'pharmacy') class="rounded border-slate-300 text-[#e51d2a] focus:ring-[#e51d2a]">{{ $label }}
+                    <label class="flex items-center gap-2 rounded-lg border p-3 text-sm {{ in_array($key, old('modules', $enabledModules), true) ? 'border-red-200 bg-red-50/60 text-slate-950' : 'border-slate-200 bg-white text-slate-700' }}">
+                        <input type="checkbox" name="modules[]" value="{{ $key }}" @checked(in_array($key, old('modules', $enabledModules), true)) @disabled($hospital->isStandalonePharmacy() && $key === 'pharmacy') class="rounded border-slate-300 text-[#e51d2a] focus:ring-[#e51d2a]">{{ $label }}
                         @if ($hospital->isStandalonePharmacy() && $key === 'pharmacy')<input type="hidden" name="modules[]" value="pharmacy">@endif
                     </label>
                 @endforeach

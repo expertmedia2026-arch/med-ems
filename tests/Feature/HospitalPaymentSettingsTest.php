@@ -70,23 +70,44 @@ class HospitalPaymentSettingsTest extends TestCase
             ]),
         ]);
 
-        $admin = User::factory()->create(['role' => Role::Admin, 'is_active' => true]);
+        $hospital = Hospital::create([
+            'name' => 'Test Hospital',
+            'slug' => 'payment-settings-test-hospital',
+            'is_active' => true,
+        ]);
+        $admin = User::factory()->create([
+            'hospital_id' => $hospital->id,
+            'role' => Role::Admin,
+            'is_active' => true,
+        ]);
         $secretKey = 'sk_live_test_secret_value';
 
         $this->actingAs($admin)
-            ->put(route('settings.update'), [
-                'name' => 'Test Hospital',
+            ->put(route('settings.update.section', ['section' => 'payments']), [
+                'payment_gateway' => 'paystack',
                 'registration_fee' => 2000,
+                'emergency_fee' => 0,
+                'mortuary_intake_fee' => 0,
+                'mortuary_daily_storage_fee' => 0,
+                'state_mortuary_tax_daily_fee' => 0,
+                'oxygen_per_administration_fee' => 0,
+                'nebulizer_fee_per_three_uses' => 0,
+                'sugar_check_fee' => 0,
+                'maternity_vaginal_delivery_fee' => 0,
+                'maternity_assisted_delivery_fee' => 0,
+                'maternity_cesarean_delivery_fee' => 0,
+                'maternity_other_delivery_fee' => 0,
+                'maternity_delivery_pack_fee' => 0,
                 'paystack_public_key' => 'pk_live_test_public_value',
                 'paystack_secret_key' => $secretKey,
             ])
-            ->assertRedirect(route('settings.edit'));
+            ->assertRedirect(route('settings.section', ['section' => 'payments']));
 
         $storedSecret = DB::table('hospital_settings')->value('paystack_secret_key');
 
         $this->assertNotSame($secretKey, $storedSecret);
         $this->assertSame($secretKey, HospitalSetting::current()->paystack_secret_key);
-        $this->get(route('settings.edit'))->assertDontSee($secretKey);
+        $this->get(route('settings.section', ['section' => 'payments']))->assertDontSee($secretKey);
 
         $checkoutUrl = app(PaystackGateway::class)->initialize(
             email: 'patient@example.test',

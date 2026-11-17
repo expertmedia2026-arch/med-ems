@@ -64,11 +64,11 @@ class GlobalAdminHospitalService
         return [
             'hospital_count' => $hospitals->count(),
             'active_hospital_count' => $hospitals->where('is_active', true)->count(),
-            'staff_count' => User::query()->whereIn('hospital_id', $hospitalIds)
+            'staff_count' => User::withoutGlobalScope('hospital')->whereIn('hospital_id', $hospitalIds)
                 ->where('role', '!=', 'patient')
                 ->where('is_global_admin', false)
                 ->count(),
-            'patient_count' => Patient::query()->whereIn('hospital_id', $hospitalIds)->count(),
+            'patient_count' => Patient::withoutGlobalScope('hospital')->whereIn('hospital_id', $hospitalIds)->count(),
         ];
     }
 
@@ -82,25 +82,26 @@ class GlobalAdminHospitalService
         $hospitals = Hospital::query()
             ->select('hospitals.*')
             ->addSelect([
-                'staff_count' => User::query()->selectRaw('count(*)')
+                'staff_count' => User::withoutGlobalScope('hospital')->selectRaw('count(*)')
                     ->whereColumn('users.hospital_id', 'hospitals.id')
                     ->where('users.role', '!=', 'patient')
                     ->where('users.is_global_admin', false),
-                'patient_count' => Patient::query()->selectRaw('count(*)')
+                'patient_count' => Patient::withoutGlobalScope('hospital')->selectRaw('count(*)')
                     ->whereColumn('patients.hospital_id', 'hospitals.id'),
             ])
             ->orderBy('name')
             ->get();
 
         $hospitalIds = $hospitals->modelKeys();
-        $enabledModules = HospitalModule::query()
+        $enabledModules = HospitalModule::withoutGlobalScope('hospital')
             ->whereIn('hospital_id', $hospitalIds)
             ->where('enabled', true)
+            ->orderBy('id')
             ->get()
             ->groupBy('hospital_id')
             ->map(fn ($modules) => $modules->pluck('module')->values()->all());
         $adminEmails = $viewer instanceof User && $viewer->isPlatformSuperAdmin()
-            ? User::query()
+            ? User::withoutGlobalScope('hospital')
                 ->whereIn('hospital_id', $hospitalIds)
                 ->where('role', 'admin')
                 ->where('is_global_admin', false)
@@ -110,7 +111,7 @@ class GlobalAdminHospitalService
                 ->groupBy('hospital_id')
                 ->map(fn ($admins) => $admins->pluck('email')->unique()->values()->all())
             : collect();
-        $workflows = HospitalWorkflow::query()
+        $workflows = HospitalWorkflow::withoutGlobalScope('hospital')
             ->whereIn('hospital_id', $hospitalIds)
             ->where('workflow', 'admission')
             ->where('is_active', true)
@@ -235,10 +236,18 @@ class GlobalAdminHospitalService
     ): User {
         abort_unless($viewer instanceof User && $viewer->isPlatformSuperAdmin(), 403);
 
-        return $this->createHospitalAdministrator($hospital, [
-            'admin_name' => $data['name'],
-            'admin_email' => $data['email'],
-        ]);
+        $previousHospitalId = $this->context->id();
+
+        try {
+            $this->context->set((int) $hospital->id);
+
+            return $this->createHospitalAdministrator($hospital, [
+                'admin_name' => $data['name'],
+                'admin_email' => $data['email'],
+            ]);
+        } finally {
+            $this->context->set($previousHospitalId);
+        }
     }
 
     /**

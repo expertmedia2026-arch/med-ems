@@ -45,9 +45,12 @@ class HospitalOnboardingController
         ]);
     }
 
-    public function configuration(GlobalAdminHospitalService $service): View
+    public function configuration(Request $request, GlobalAdminHospitalService $service): View
     {
-        return view('global-admin.configuration', ['modules' => self::MODULES]);
+        return view('global-admin.configuration', [
+            'modules' => self::MODULES,
+            'hospitals' => $service->hospitals($request->user()),
+        ]);
     }
 
     public function edit(

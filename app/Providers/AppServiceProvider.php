@@ -7,8 +7,10 @@ use App\Models\HospitalSetting;
 use App\Models\PatientInvitation;
 use App\Models\StaffInvitation;
 use App\Models\User;
+use App\Services\PasswordResetService;
 use App\Support\HospitalContext;
 use Illuminate\Auth\Middleware\RedirectIfAuthenticated;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -40,12 +42,19 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->registerHospitalScopes();
 
+        ResetPassword::createUrlUsing(fn (User $user, string $token): string => route('password.reset', [
+            'token' => $token,
+            'account' => app(PasswordResetService::class)->accountContext($user->getEmailForPasswordReset()),
+        ]));
+
         RedirectIfAuthenticated::redirectUsing(fn (Request $request) => $request->user()?->isGlobalAdmin()
             ? route('global-admin.dashboard')
             : route('dashboard'));
 
         RateLimiter::for('api-login', fn (Request $request) => Limit::perMinute(5)
             ->by(strtolower((string) $request->input('email')).'|'.$request->ip()));
+        RateLimiter::for('api-password-reset', fn (Request $request) => Limit::perMinute(5)
+            ->by(hash('sha256', (string) $request->input('token')).'|'.$request->ip()));
 
         // Resolve branding and enabled modules only for views that consume them;
         // eager resolution here would query tenant data during unrelated boots.

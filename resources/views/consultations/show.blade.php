@@ -304,13 +304,10 @@
                 <h3 class="mb-4 font-semibold">Diagnostic and laboratory requests</h3>
 
                 @if ($outstandingLabRequests->isNotEmpty())
-                    <p class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                        This consultation must remain open until results are entered or uploaded for all {{ $outstandingLabRequests->count() }} outstanding investigation(s).
+                    <p class="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+                        {{ $outstandingLabRequests->count() }} investigation(s) will remain in the laboratory queue after this consultation is completed. Results can be reviewed from the patient’s consultation history when available.
                     </p>
                 @endif
-                @error('lab_requests')
-                    <p class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{{ $message }}</p>
-                @enderror
 
                 @if ($visit->labRequests->isNotEmpty())
                 
@@ -393,8 +390,7 @@
                     </button>
                     <button form="visit-form" formaction="{{ route('consultations.complete', $visit) }}"
                             onclick="return confirm('{{ $visit->is_emergency ? 'Close A&E care with the selected outcome?' : 'Complete the consultation and send orders to pharmacy and lab?' }}')"
-                            @disabled($outstandingLabRequests->isNotEmpty())
-                            class="rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50">
+                            class="rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-teal-800">
                         {{ $visit->is_emergency ? 'Complete A&E visit' : 'Complete consultation' }}
                     </button>
                     <p class="basis-full text-xs text-slate-500">{{ $visit->is_emergency ? 'A&E care stays active while the doctor records notes, orders, and outcome. Required medicines must be dispensed and administered before discharge.' : 'Completing the consultation sends orders downstream. Nursing administration and patient discharge are tracked separately.' }}</p>

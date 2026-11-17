@@ -6,13 +6,12 @@ use App\Enums\AppointmentStatus;
 use App\Enums\Role;
 use App\Enums\VisitStatus;
 use App\Enums\WorkStatus;
-use App\Models\Drug;
 use App\Models\Department;
+use App\Models\Drug;
 use App\Models\LabTest;
 use App\Models\User;
 use App\Models\Visit;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 
 /**
  * Owns doctor-facing consultation queues, clinical updates, and completion workflow.
@@ -43,10 +42,10 @@ class ConsultationService
             ->oldest('checked_in_at')->get();
     }
 
-    /** Paginate completed consultations assigned to the doctor, optionally filtered by patient details. */
+    /** Paginate the doctor's completed consultations, optionally filtered by patient details. */
     public function historyFor(User $doctor, ?string $search = null)
     {
-        abort_unless($doctor->department_id, 403, 'Your doctor account must be assigned to a department.');
+        abort_unless($doctor->hasRole(Role::Doctor), 403);
 
         return Visit::query()
             ->with(['patient', 'department'])
@@ -94,13 +93,13 @@ class ConsultationService
         ];
     }
 
-    /** Load a completed consultation's history for its assigned doctor or an administrator. */
+    /** Load a completed consultation for any doctor or administrator in the current hospital. */
     public function historyData(Visit $visit, User $user): Visit
     {
         abort_unless(
-            $user->hasRole(Role::Admin) || $visit->doctor_id === $user->id,
+            $user->hasRole(Role::Admin, Role::Doctor),
             403,
-            'You can only view consultations assigned to you.'
+            'You are not allowed to view consultation records.'
         );
         abort_unless($visit->status === VisitStatus::Completed, 404);
 
@@ -140,7 +139,7 @@ class ConsultationService
      * The visit, pending pharmacy orders, appointment completion, billing synchronization, and
      * emergency death handoff are coordinated inside a transaction.
      *
-     * @param array<string, mixed> $notes Validated clinical completion fields, including disposition when applicable.
+     * @param  array<string, mixed>  $notes  Validated clinical completion fields, including disposition when applicable.
      */
     public function complete(Visit $visit, array $notes, User $doctor): void
     {
@@ -152,21 +151,7 @@ class ConsultationService
             $visit = Visit::query()->lockForUpdate()->findOrFail($visit->id);
             abort_unless($visit->isOpenFor($doctor), 403, 'This consultation is not open for editing.');
 
-            $outstandingLabs = $visit->labRequests()
-                ->where('status', '!=', WorkStatus::Completed->value)
-                ->with('test:id,name')
-                ->lockForUpdate()
-                ->get();
-
             $deceasedEmergency = $visit->is_emergency && ($notes['disposition'] ?? null) === 'deceased';
-            if ($outstandingLabs->isNotEmpty() && ! $deceasedEmergency) {
-                $testNames = $outstandingLabs->map(fn ($request) => $request->test?->name ?? 'Requested test')->join(', ');
-
-                throw ValidationException::withMessages([
-                    'lab_requests' => "This consultation cannot be completed until results are entered or uploaded for: {$testNames}.",
-                ]);
-            }
-
             if ($visit->is_emergency && ($notes['disposition'] ?? null) === 'discharged') {
                 $this->medicationAdministration->assertReadyForDischarge($visit);
             }

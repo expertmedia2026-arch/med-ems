@@ -244,7 +244,7 @@ class DashboardService
                 ->count(), 'amber', 'consultations.index'),
             $this->card('In consultation', Visit::withStatus(VisitStatus::InConsultation)->where('doctor_id', $doctorId)->where('department_id', auth()->user()->department_id ?? 0)->count(), 'blue', 'consultations.index'),
             $this->card('Seen today', Visit::withStatus(VisitStatus::Completed)->where('doctor_id', $doctorId)->whereDate('closed_at', today())->count(), 'green'),
-            $this->card('Previous consultations', Visit::withStatus(VisitStatus::Completed)->where('doctor_id', $doctorId)->count(), 'blue', 'consultations.history.index'),
+            $this->card('My consultation history', Visit::withStatus(VisitStatus::Completed)->where('doctor_id', $doctorId)->count(), 'blue', 'consultations.history.index'),
             $this->card('My pending lab requests', LabRequest::pending()->where('requested_by', $doctorId)->count(), 'amber', 'lab.index'),
         ];
     }

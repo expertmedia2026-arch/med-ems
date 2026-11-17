@@ -3,13 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Enums\VisitStatus;
-use App\Http\Requests\CompleteConsultationRequest;
 use App\Http\Requests\AdmitPatientRequest;
+use App\Http\Requests\CompleteConsultationRequest;
 use App\Http\Requests\ConsultationHistoryRequest;
 use App\Http\Requests\ConsultationNotesRequest;
 use App\Models\Visit;
-use App\Services\ConsultationService;
 use App\Services\AdmissionService;
+use App\Services\ConsultationService;
 use Illuminate\Http\Request;
 
 /**
@@ -99,12 +99,12 @@ class ConsultationController extends Controller
     {
         $visit = $consultations->historyData($visit, $request->user());
 
-        // Return administrators to the patient record; doctors return to their consultation workspace.
+        // Return administrators to the patient record and doctors to their originating consultation or history list.
         $backUrl = $request->user()->hasRole('admin')
             ? route('patients.show', $visit->patient)
             : ($request->validated('from')
                 ? route('consultations.show', (int) $request->validated('from'))
-                : route('consultations.index'));
+                : route('consultations.history.index'));
 
         return view('consultations.history', compact('visit', 'backUrl'));
     }
