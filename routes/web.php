@@ -9,6 +9,7 @@ use App\Http\Controllers\CsvTransferController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DepartmentInventoryController;
+use App\Http\Controllers\DepartmentServiceController;
 use App\Http\Controllers\DoctorAvailabilityController;
 use App\Http\Controllers\DrugController;
 use App\Http\Controllers\EmergencyController;
@@ -30,6 +31,7 @@ use App\Http\Controllers\MortuaryController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\NurseRosterController;
 use App\Http\Controllers\NursingAdministrationController;
+use App\Http\Controllers\OphthalmologyController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PatientMediaController;
 use App\Http\Controllers\PatientPortalController;
@@ -195,6 +197,7 @@ Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'staff'])->grou
         Route::get('settings/admission-workflow', [HospitalWorkflowSettingsController::class, 'edit'])->name('settings.admission-workflow');
         Route::put('settings/admission-workflow', [HospitalWorkflowSettingsController::class, 'update'])->name('settings.admission-workflow.update');
         Route::resource('departments', DepartmentController::class)->except('show');
+        Route::resource('department-services', DepartmentServiceController::class)->except(['show', 'destroy']);
         Route::resource('consultation-types', ConsultationTypeController::class)->except(['show', 'destroy']);
 
         Route::prefix('staff')->name('staff.')->group(function () {
@@ -332,6 +335,7 @@ Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'staff'])->grou
     Route::middleware('role:doctor')->prefix('consultations')->name('consultations.')->scopeBindings()->group(function () {
         Route::get('/', [ConsultationController::class, 'index'])->name('index');
         Route::get('history', [ConsultationController::class, 'historyIndex'])->name('history.index');
+        Route::get('surgeries', [OphthalmologyController::class, 'surgeryIndex'])->name('surgeries.index');
         Route::get('{visit}', [ConsultationController::class, 'show'])->name('show');
         Route::post('{visit}/start', [ConsultationController::class, 'start'])->name('start');
         Route::put('{visit}', [ConsultationController::class, 'update'])->name('update');
@@ -341,6 +345,11 @@ Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'staff'])->grou
         Route::post('{visit}/prescriptions', [PrescriptionController::class, 'store'])->name('prescriptions.store');
         Route::post('{visit}/prescriptions/place-order', [PrescriptionController::class, 'placeOrder'])->name('prescriptions.place-order');
         Route::delete('{visit}/prescriptions/{prescription}', [PrescriptionController::class, 'destroy'])->name('prescriptions.destroy');
+        Route::get('{visit}/prescriptions/{prescription}/print', [PrescriptionController::class, 'printExternal'])->name('prescriptions.print');
+
+        Route::put('{visit}/eye-clinic', [OphthalmologyController::class, 'saveEyeClinicRecord'])->name('eye-clinic.update');
+        Route::post('{visit}/surgeries', [OphthalmologyController::class, 'bookSurgery'])->name('surgeries.store');
+        Route::patch('{visit}/surgeries/{surgeryBooking}', [OphthalmologyController::class, 'updateSurgeryPhase'])->name('surgeries.update');
 
         Route::post('{visit}/lab-requests', [LabRequestController::class, 'store'])->name('lab-requests.store');
         Route::delete('{visit}/lab-requests/{labRequest}', [LabRequestController::class, 'destroy'])->name('lab-requests.destroy');

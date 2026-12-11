@@ -74,14 +74,15 @@
     <div class="mb-6">@include('emergency._progress-notes', ['visit' => $visit])</div>
 
     @forelse ($visit->prescriptions as $rx)
+        @continue (($rx->fulfillment_mode ?? 'in_house') === 'external')
         @php
-            $isInpatientInsulin = $visit->status->value === 'inpatient' && str_contains(strtolower($rx->drug->display_name), 'insulin');
+            $isInpatientInsulin = $visit->status->value === 'inpatient' && str_contains(strtolower($rx->display_name), 'insulin');
             $hasPaidMachineBottle = $isInpatientInsulin && $visit->admission?->insulinMachineUses?->contains(fn ($use) => (int) $use->prescription_id === (int) $rx->id && (bool) $use->block?->payment_complete);
         @endphp
         <section class="mb-5 rounded-xl border bg-white p-5 shadow-sm">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                    <h2 class="font-semibold">{{ $rx->drug->display_name }}</h2>
+                    <h2 class="font-semibold">{{ $rx->display_name }}</h2>
                     <p class="mt-1 text-sm text-slate-600">{{ $rx->dosage }} · {{ $rx->frequency }} · {{ $rx->duration }}</p>
                     <p class="mt-1 text-xs text-slate-500">{{ $rx->administered_count }} of {{ $rx->required_administration_count }} administrations recorded</p>
                 </div>

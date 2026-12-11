@@ -12,11 +12,13 @@ use App\Models\AdmissionNote;
 use App\Models\AdmissionVital;
 use App\Models\Department;
 use App\Models\Drug;
+use App\Models\HospitalSetting;
 use App\Models\LabRequest;
 use App\Models\MortuaryCase;
 use App\Models\Patient;
 use App\Models\User;
 use App\Models\Visit;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -45,7 +47,7 @@ class AdmissionService
      * Nurse and doctor results are limited to their ward department or doctor scope; a supplied
      * search term matches patient identifiers and names.
      *
-     * @return array{activeAdmissions: \Illuminate\Contracts\Pagination\LengthAwarePaginator, dischargedAdmissions: \Illuminate\Contracts\Pagination\LengthAwarePaginator, activeCount: int, pendingReviewCount: int, search: string|null}
+     * @return array{activeAdmissions: LengthAwarePaginator, dischargedAdmissions: LengthAwarePaginator, activeCount: int, pendingReviewCount: int, search: string|null}
      */
     public function indexData(User $viewer, ?string $search = null): array
     {
@@ -97,6 +99,8 @@ class AdmissionService
             'nebulizerUses.recorder', 'insulinMachineBlocks.starter', 'insulinMachineBlocks.invoiceItem.payment',
             'insulinMachineBlocks.uses.prescription.drug', 'insulinMachineBlocks.uses.opener',
             'damaRecord.witnesses', 'damaRecord.clinician',
+            'surgeryBookings.surgeon', 'surgeryBookings.preoperativeCompleter', 'surgeryBookings.postoperativeCompleter',
+            'surgeryBookings.surgeryStarter',
         ]);
         $pendingResults = $admission->visit->labRequests
             ->filter(fn (LabRequest $lab) => $lab->status === WorkStatus::Completed && ! $lab->result_reviewed_at);
@@ -108,11 +112,12 @@ class AdmissionService
             || ($viewer->hasRole(Role::Nurse) && (int) $viewer->department_id === (int) $admission->department_id)
             || ($viewer->hasRole(Role::Doctor) && $this->doctorCanAttend($admission, $viewer));
 
-        $drugs = $canPrescribe
+        $prescriptionFulfillmentMode = HospitalSetting::current()->prescription_fulfillment_mode ?? 'in_house';
+        $drugs = $canPrescribe && $prescriptionFulfillmentMode === 'in_house'
             ? Drug::active()->whereRaw('(stock_quantity - reserved_quantity) > 0')->orderBy('name')->get()
             : collect();
 
-        return compact('admission', 'pendingResults', 'unresolvedResults', 'canManage', 'canPrescribe', 'canRecordCare', 'drugs');
+        return compact('admission', 'pendingResults', 'unresolvedResults', 'canManage', 'canPrescribe', 'canRecordCare', 'drugs', 'prescriptionFulfillmentMode');
     }
 
     /**
@@ -122,7 +127,7 @@ class AdmissionService
      * order timestamps, and invoice synchronization are protected by a database transaction.
      * Only the attending doctor can initiate the admission; ward nurses are notified afterward.
      *
-     * @param array<string, mixed> $data Validated ward, reason, diagnosis, treatment plan, and optional expected discharge date.
+     * @param  array<string, mixed>  $data  Validated ward, reason, diagnosis, treatment plan, and optional expected discharge date.
      */
     public function admit(Visit $visit, array $data, User $doctor): Admission
     {
@@ -152,6 +157,7 @@ class AdmissionService
                 'expected_discharge_date' => $data['expected_discharge_date'] ?? null,
             ]);
             $admission->update(['admission_number' => 'ADM-'.now()->format('Ymd').'-'.str_pad((string) $admission->id, 6, '0', STR_PAD_LEFT)]);
+            $visit->surgeryBookings()->whereNull('admission_id')->update(['admission_id' => $admission->id]);
 
             $visit->update([
                 'diagnosis' => $data['admission_diagnosis'],
@@ -161,6 +167,7 @@ class AdmissionService
             ]);
             $visit->prescriptions()
                 ->where('status', WorkStatus::Pending->value)
+                ->where('fulfillment_mode', 'in_house')
                 ->whereNull('pharmacy_ordered_at')
                 ->update(['pharmacy_ordered_at' => now()]);
             $visit->appointment?->update(['status' => AppointmentStatus::Completed]);
@@ -185,7 +192,7 @@ class AdmissionService
      * Admission and linked visit transitions are atomic. Ward nurses and billing staff receive
      * notifications after the committed discharge.
      *
-     * @param array<string, mixed> $data Validated discharge diagnosis, summary, medication, instructions, and optional results plan.
+     * @param  array<string, mixed>  $data  Validated discharge diagnosis, summary, medication, instructions, and optional results plan.
      */
     public function discharge(Admission $admission, array $data, User $actor): Admission
     {
@@ -196,6 +203,12 @@ class AdmissionService
             abort_unless($admission->status === AdmissionStatus::Active, 422, 'This admission has already been discharged.');
             $visit = Visit::query()->lockForUpdate()->findOrFail($admission->visit_id);
             abort_unless($visit->status === VisitStatus::Inpatient, 422, 'The linked consultation is not in inpatient status.');
+
+            if ($admission->surgeryBookings()->whereIn('status', ['booked', 'preoperative_ready', 'in_progress'])->exists()) {
+                throw ValidationException::withMessages([
+                    'surgery' => 'Complete or cancel the linked surgery before discharging this patient.',
+                ]);
+            }
 
             $this->medicationAdministration->assertReadyForDischarge($visit);
 
@@ -258,7 +271,7 @@ class AdmissionService
      * The lab must belong to this admission's visit and may be reviewed only once; the locked
      * update records the reviewer, time, and optional note.
      *
-     * @param array<string, mixed> $data Validated optional result-review note.
+     * @param  array<string, mixed>  $data  Validated optional result-review note.
      */
     public function reviewLabResult(Admission $admission, LabRequest $labRequest, array $data, User $doctor): LabRequest
     {
@@ -317,7 +330,7 @@ class AdmissionService
      * Administrators and nurses may record vitals, subject to the admission access scope; the
      * admission row is locked while the observations are created.
      *
-     * @param array<string, mixed> $data Validated observation fields; recorder and timestamp are assigned here.
+     * @param  array<string, mixed>  $data  Validated observation fields; recorder and timestamp are assigned here.
      */
     public function recordVitals(Admission $admission, array $data, User $nurse): AdmissionVital
     {
@@ -352,8 +365,8 @@ class AdmissionService
      * Only an authorized doctor may prescribe during an active admission whose linked visit remains
      * inpatient. The returned status payload may contain a drug, a validation error, and stock details.
      *
+     * @param  array<string, mixed>  $data  Validated drug, dose, quantity, and administration instructions.
      * @return array{drug: Drug|null, error: string|null, reserved_quantity?: int, shortage?: int}
-     * @param array<string, mixed> $data Validated drug, dose, quantity, and administration instructions.
      */
     public function prescribeMedication(Admission $admission, array $data, User $doctor): array
     {

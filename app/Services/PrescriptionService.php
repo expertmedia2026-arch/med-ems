@@ -2,9 +2,10 @@
 
 namespace App\Services;
 
-use App\Enums\WorkStatus;
 use App\Enums\VisitStatus;
+use App\Enums\WorkStatus;
 use App\Models\Drug;
+use App\Models\HospitalSetting;
 use App\Models\Prescription;
 use App\Models\Visit;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +42,29 @@ class PrescriptionService
      */
     public function prescribe(Visit $visit, array $data, int $doctorId): array
     {
+        if ((HospitalSetting::current()->prescription_fulfillment_mode ?? 'in_house') === 'external') {
+            $medicationName = trim((string) $data['medication_name']);
+            $allergies = strtolower($visit->patient->allergies ?? '');
+            if ($allergies !== '' && str_contains($allergies, strtolower($medicationName))) {
+                return ['drug' => null, 'error' => "Allergy alert: patient has a recorded allergy that matches {$medicationName}."];
+            }
+
+            $prescription = $visit->prescriptions()->create([
+                'drug_id' => null,
+                'medication_name' => $medicationName,
+                'fulfillment_mode' => 'external',
+                'dosage' => $data['dosage'],
+                'frequency' => $data['frequency'],
+                'duration' => $data['duration'],
+                'quantity' => $data['quantity'],
+                'instructions' => $data['instructions'] ?? null,
+                'prescribed_by' => $doctorId,
+                'dispensable_quantity' => $data['quantity'],
+            ]);
+
+            return ['drug' => null, 'prescription' => $prescription, 'error' => null, 'reserved_quantity' => $data['quantity'], 'shortage' => 0];
+        }
+
         $result = DB::transaction(function () use ($visit, $data, $doctorId) {
             $drug = $this->inventory->lockDrug((int) $data['drug_id']);
             $allergies = strtolower($visit->patient->allergies ?? '');
@@ -102,6 +126,14 @@ class PrescriptionService
      */
     public function remove(Visit $visit, Prescription $prescription): bool
     {
+        if ($prescription->fulfillment_mode === 'external') {
+            abort_unless($prescription->visit_id === $visit->id, 404);
+            abort_unless($prescription->status === WorkStatus::Pending, 422);
+            $prescription->delete();
+
+            return true;
+        }
+
         return DB::transaction(function () use ($visit, $prescription) {
             // Keep the same drug → reservation → prescription lock order used by
             // payment and dispensing so concurrent updates do not deadlock.
@@ -134,12 +166,15 @@ class PrescriptionService
      */
     public function placeOrder(Visit $visit, int $doctorId): int
     {
+        abort_unless((HospitalSetting::current()->prescription_fulfillment_mode ?? 'in_house') === 'in_house', 422, 'This hospital issues external prescriptions.');
+
         return DB::transaction(function () use ($visit, $doctorId) {
             $visit = Visit::query()->lockForUpdate()->findOrFail($visit->id);
             abort_unless($visit->status === VisitStatus::InConsultation && $visit->doctor_id === $doctorId, 403, 'This consultation is not open for ordering.');
 
             return $visit->prescriptions()
                 ->where('status', WorkStatus::Pending->value)
+                ->where('fulfillment_mode', 'in_house')
                 ->whereNull('pharmacy_ordered_at')
                 ->update(['pharmacy_ordered_at' => now()]);
         });

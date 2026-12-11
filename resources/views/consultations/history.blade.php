@@ -34,6 +34,10 @@
         @endif
     </div>
 
+    @if ($visit->eyeClinicRecord || $visit->surgeryBookings->isNotEmpty())
+        @include('consultations._eye-clinic', ['visit' => $visit, 'editable' => false, 'surgeons' => collect()])
+    @endif
+
     <div class="max-w-4xl space-y-6">
 
         {{-- Vitals --}}
@@ -158,7 +162,7 @@
                             @foreach ($visit->prescriptions as $rx)
                                 <tr>
                                     <td class="py-2 pr-4 font-medium">
-                                        {{ $rx->drug->display_name }}
+                                        {{ $rx->display_name }}
                                         @if ($rx->instructions)
                                             <span class="block text-xs font-normal text-slate-400">{{ $rx->instructions }}</span>
                                         @endif
@@ -173,6 +177,10 @@
                                             <span class="block text-xs text-slate-400">{{ $rx->dispensed_at?->format('d M, g:i A') }}</span>
                                         @else
                                             <x-badge color="amber">Not dispensed</x-badge>
+                                        @endif
+                                        @if (($rx->fulfillment_mode ?? 'in_house') === 'external')
+                                            <span class="mt-1 block text-xs font-medium text-amber-700">External prescription</span>
+                                            <a href="{{ route('consultations.prescriptions.print', [$visit, $rx]) }}" target="_blank" class="mt-1 inline-block text-xs font-medium text-teal-700 hover:underline">Print prescription</a>
                                         @endif
                                         @if ($rx->requires_in_facility_administration)
                                             <span class="mt-1 block text-xs text-blue-700">Nurse: {{ $rx->administered_count }}/{{ $rx->required_administration_count }} doses given</span>

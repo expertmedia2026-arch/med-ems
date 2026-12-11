@@ -119,6 +119,10 @@ class BillingService
             }
 
             foreach ($visit->prescriptions()->with('drug')->get() as $rx) {
+                if (($rx->fulfillment_mode ?? 'in_house') === 'external') {
+                    continue;
+                }
+
                 if (in_array("{$rx->getMorphClass()}:{$rx->id}", $billed, true)) {
                     continue;
                 }

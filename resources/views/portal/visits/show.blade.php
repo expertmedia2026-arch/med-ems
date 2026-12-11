@@ -149,7 +149,7 @@
                                     @foreach ($visit->prescriptions as $rx)
                                         <tr>
                                             <td class="py-2 pr-4 font-medium">
-                                                {{ $rx->drug->display_name }}
+                                                {{ $rx->display_name }}
                                                 @if ($rx->instructions)
                                                     <span class="block text-xs font-normal text-slate-400">{{ $rx->instructions }}</span>
                                                 @endif
@@ -159,7 +159,9 @@
                                             <td class="pr-4">{{ $rx->duration }}</td>
                                             <td class="pr-4">{{ $rx->quantity }}</td>
                                             <td>
-                                                @if ($rx->status->value === 'completed')
+                                                @if (($rx->fulfillment_mode ?? 'in_house') === 'external')
+                                                    <x-badge color="teal">Take to an external pharmacy</x-badge>
+                                                @elseif ($rx->status->value === 'completed')
                                                     <x-badge color="green">Dispensed</x-badge>
                                                 @else
                                                     <x-badge color="amber">Not yet dispensed</x-badge>

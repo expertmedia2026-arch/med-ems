@@ -87,6 +87,16 @@ class Visit extends Model
         return $this->hasMany(Prescription::class);
     }
 
+    public function eyeClinicRecord(): HasOne
+    {
+        return $this->hasOne(EyeClinicRecord::class);
+    }
+
+    public function surgeryBookings(): HasMany
+    {
+        return $this->hasMany(SurgeryBooking::class);
+    }
+
     public function emergencyMedicationUses(): HasMany
     {
         return $this->hasMany(EmergencyMedicationUse::class);

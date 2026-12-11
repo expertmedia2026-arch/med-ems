@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StorePrescriptionRequest;
+use App\Models\HospitalSetting;
 use App\Models\Prescription;
 use App\Models\Visit;
 use App\Services\PrescriptionService;
+use App\Services\WorkflowNotificationService;
 use Illuminate\Http\Request;
 
 /**
@@ -23,9 +25,16 @@ class PrescriptionController extends Controller
         $result = $prescriptions->prescribe($visit, $request->validated(), $request->user()->id);
 
         if ($result['error']) {
-            $field = str_starts_with($result['error'], 'Allergy alert:') ? 'drug_id' : 'quantity';
+            $field = str_starts_with($result['error'], 'Allergy alert:')
+                ? (isset($request->validated()['medication_name']) ? 'medication_name' : 'drug_id')
+                : 'quantity';
 
             return back()->withInput()->withErrors([$field => $result['error']]);
+        }
+
+        $externalPrescription = $result['prescription'] ?? null;
+        if ($externalPrescription?->fulfillment_mode === 'external') {
+            return back()->with('success', "{$externalPrescription->medication_name} added to the external prescription and consultation record.");
         }
 
         $message = $result['shortage'] > 0
@@ -33,6 +42,19 @@ class PrescriptionController extends Controller
             : "{$result['drug']->name} added to the prescription and reserved.";
 
         return back()->with('success', $message);
+    }
+
+    public function printExternal(Visit $visit, Prescription $prescription, Request $request)
+    {
+        abort_unless($request->user()->hasRole('admin', 'doctor'), 403);
+        abort_unless($prescription->visit_id === $visit->id && $prescription->fulfillment_mode === 'external', 404);
+
+        $prescription->load(['prescriber', 'visit.patient', 'visit.doctor']);
+
+        return view('prescriptions.external', [
+            'prescription' => $prescription,
+            'settings' => HospitalSetting::current(),
+        ]);
     }
 
     /**
@@ -48,7 +70,7 @@ class PrescriptionController extends Controller
         }
 
         $visit->loadMissing('patient');
-        app(\App\Services\WorkflowNotificationService::class)->pharmacy(
+        app(WorkflowNotificationService::class)->pharmacy(
             $visit,
             "A prescription order for {$visit->patient->full_name} ({$visit->patient->hospital_number}) is ready in the pharmacy queue.",
         );

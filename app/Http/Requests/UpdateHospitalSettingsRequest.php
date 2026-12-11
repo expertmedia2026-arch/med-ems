@@ -39,8 +39,12 @@ class UpdateHospitalSettingsRequest extends FormRequest
     public function rules(): array
     {
         $section = $this->route('section');
+        $prescriptionModes = $this->user()?->hospital?->hasModule('pharmacy')
+            ? ['in_house', 'external']
+            : ['external'];
         $rules = [
             'name' => ['required', 'string', 'max:150'],
+            'prescription_fulfillment_mode' => ['nullable', Rule::in($prescriptionModes)],
             'address' => ['nullable', 'string', 'max:500'],
             'phone' => ['nullable', 'string', 'max:50'],
             'email' => ['nullable', 'email', 'max:150'],
@@ -116,6 +120,7 @@ class UpdateHospitalSettingsRequest extends FormRequest
             ],
             default => [
                 'name' => ['required', 'string', 'max:150'],
+                'prescription_fulfillment_mode' => ['nullable', Rule::in($prescriptionModes)],
                 'address' => ['nullable', 'string', 'max:500'],
                 'phone' => ['nullable', 'string', 'max:50'],
                 'email' => ['nullable', 'email', 'max:150'],

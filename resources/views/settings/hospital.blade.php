@@ -5,6 +5,7 @@
         $input = 'mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-teal-600 focus:ring-teal-600';
         $label = 'block text-sm font-medium text-slate-700';
         $isStandalonePharmacy = auth()->user()->hospital?->isStandalonePharmacy() === true;
+        $hasHospitalPharmacy = auth()->user()->hospital?->hasModule('pharmacy') ?? false;
         $onlinePaymentsEnabled = auth()->user()->hospital?->hasModule('online_payments') ?? false;
         $sections = [
             'basic' => ['title' => 'Basic details', 'description' => $isStandalonePharmacy ? 'Pharmacy name and contact details' : 'Hospital name and contact details'],
@@ -71,6 +72,19 @@
                                 <input id="name" name="name" type="text" value="{{ old('name', $settings->name) }}" required maxlength="150" class="{{ $input }}">
                                 @error('name')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                             </div>
+                            @unless ($isStandalonePharmacy)
+                                <div class="sm:col-span-2 rounded-lg border border-teal-100 bg-teal-50 p-4">
+                                    <label for="prescription_fulfillment_mode" class="{{ $label }}">Prescription handling</label>
+                                    <select id="prescription_fulfillment_mode" name="prescription_fulfillment_mode" required class="{{ $input }}">
+                                        @if ($hasHospitalPharmacy)
+                                            <option value="in_house" @selected(old('prescription_fulfillment_mode', $settings->prescription_fulfillment_mode ?? 'in_house') === 'in_house')>Hospital pharmacy</option>
+                                        @endif
+                                        <option value="external" @selected(old('prescription_fulfillment_mode', $settings->prescription_fulfillment_mode ?? 'in_house') === 'external')>External pharmacy</option>
+                                    </select>
+                                    <p class="mt-1 text-xs text-slate-600">{{ $hasHospitalPharmacy ? 'External prescriptions are recorded in the consultation and can be printed for the patient to take to any pharmacy. They do not use hospital stock or add drug charges to the hospital invoice.' : 'This hospital has no pharmacy module, so prescriptions will be printed for patients to take to an external pharmacy.' }}</p>
+                                    @error('prescription_fulfillment_mode')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                                </div>
+                            @endunless
                             <div class="sm:col-span-2">
                                 <label for="address" class="{{ $label }}">Address</label>
                                 <textarea id="address" name="address" rows="3" maxlength="500" class="{{ $input }}">{{ old('address', $settings->address) }}</textarea>

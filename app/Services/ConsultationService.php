@@ -8,6 +8,7 @@ use App\Enums\VisitStatus;
 use App\Enums\WorkStatus;
 use App\Models\Department;
 use App\Models\Drug;
+use App\Models\HospitalSetting;
 use App\Models\LabTest;
 use App\Models\User;
 use App\Models\Visit;
@@ -78,17 +79,24 @@ class ConsultationService
         $visit->load([
             'patient', 'vitals', 'emergencyObservations.recorder', 'emergencyProgressNotes.author', 'emergencyMedicationUses.drug', 'emergencyMedicationUses.recorder', 'emergencyMedicationUses.invoiceItem', 'emergencyItemUses.item', 'emergencyItemUses.recorder', 'emergencyItemUses.invoiceItem', 'prescriptions.drug', 'prescriptions.invoiceItem', 'prescriptions.stockReservation', 'prescriptions.administrations.nurse', 'prescriptions.administrationWaiver',
             'labRequests.test', 'labRequests.attachments', 'labRequests.invoiceItem',
+            'eyeClinicRecord.recorder', 'surgeryBookings.surgeon', 'surgeryBookings.booker',
+            'surgeryBookings.preoperativeCompleter', 'surgeryBookings.postoperativeCompleter',
+            'surgeryBookings.surgeryStarter',
         ]);
 
         return [
             'visit' => $visit,
             'editable' => $visit->isOpenFor($doctor),
+            'prescriptionFulfillmentMode' => HospitalSetting::current()->prescription_fulfillment_mode ?? 'in_house',
             'history' => $visit->patient->visits()->with('doctor')->where('id', '!=', $visit->id)
                 ->where('doctor_id', $doctor->id)
                 ->withStatus(VisitStatus::Completed)->latest('checked_in_at')->take(5)->get(),
-            'drugs' => Drug::active()->whereRaw('(stock_quantity - reserved_quantity) > 0')->orderBy('name')->get(),
+            'drugs' => (HospitalSetting::current()->prescription_fulfillment_mode ?? 'in_house') === 'external'
+                ? collect()
+                : Drug::active()->whereRaw('(stock_quantity - reserved_quantity) > 0')->orderBy('name')->get(),
             'tests' => LabTest::active()->orderBy('name')->get(),
             'wardDepartments' => Department::where('has_ward', true)->orderBy('name')->get(),
+            'surgeons' => User::query()->where('role', Role::Doctor->value)->where('is_active', true)->orderBy('name')->get(),
             'emergencyStockItems' => $visit->is_emergency ? $this->emergencyPharmacy->useOptions() : collect(),
         ];
     }
@@ -106,6 +114,9 @@ class ConsultationService
         return $visit->load([
             'patient', 'doctor', 'department', 'vitals', 'prescriptions.drug', 'prescriptions.dispenser', 'prescriptions.stockReservation', 'prescriptions.administrations.nurse', 'prescriptions.administrationWaiver',
             'labRequests.test', 'labRequests.processor', 'labRequests.attachments',
+            'eyeClinicRecord.recorder', 'surgeryBookings.surgeon', 'surgeryBookings.booker',
+            'surgeryBookings.preoperativeCompleter', 'surgeryBookings.postoperativeCompleter',
+            'surgeryBookings.surgeryStarter',
         ]);
     }
 

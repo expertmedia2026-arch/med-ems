@@ -8,7 +8,7 @@
         $label   = 'block text-sm font-medium text-slate-700';
         $requested = $visit->labRequests->pluck('lab_test_id');
         $outstandingLabRequests = $visit->labRequests->filter(fn ($request) => $request->status->value !== 'completed');
-        $prescriptionDrafts = $visit->prescriptions->filter(fn ($rx) => $rx->status->value === 'pending' && ! $rx->pharmacy_ordered_at);
+        $prescriptionDrafts = $visit->prescriptions->filter(fn ($rx) => ($rx->fulfillment_mode ?? 'in_house') === 'in_house' && $rx->status->value === 'pending' && ! $rx->pharmacy_ordered_at);
     @endphp
 
     {{-- Patient banner --}}
@@ -58,6 +58,10 @@
             @endif
         @endif
     </div>
+
+    @if ($editable || $visit->eyeClinicRecord || $visit->surgeryBookings->isNotEmpty())
+        @include('consultations._eye-clinic', ['visit' => $visit, 'editable' => $editable, 'surgeons' => $surgeons])
+    @endif
 
     @if (session('success'))<div class="mb-5 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{{ session('success') }}</div>@endif
     @if (session('error'))<div class="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{{ session('error') }}</div>@endif
@@ -185,14 +189,16 @@
                             <tbody class="divide-y divide-slate-100">
                                 @foreach ($visit->prescriptions as $rx)
                                     <tr>
-                                        <td class="py-2 pr-4 font-medium">{{ $rx->drug->display_name }}</td>
+                                        <td class="py-2 pr-4 font-medium">{{ $rx->display_name }}</td>
                                         <td class="pr-4">{{ $rx->dosage }}</td>
                                         <td class="pr-4">{{ $rx->frequency }}</td>
                                         <td class="pr-4">{{ $rx->duration }}</td>
-                                        <td class="pr-4">{{ $rx->status->value === 'completed' ? ($rx->dispensable_quantity ?? $rx->quantity).' supplied / '.$rx->quantity : ($rx->dispensable_quantity ?? $rx->quantity).' reserved / '.$rx->quantity }}</td>
+                                        <td class="pr-4">{{ ($rx->fulfillment_mode ?? 'in_house') === 'external' ? $rx->quantity : ($rx->status->value === 'completed' ? ($rx->dispensable_quantity ?? $rx->quantity).' supplied / '.$rx->quantity : ($rx->dispensable_quantity ?? $rx->quantity).' reserved / '.$rx->quantity) }}</td>
                                         <td class="pr-4">{{ $rx->invoiceItem ? '₦'.number_format((float) $rx->invoiceItem->total, 2) : '—' }}</td>
                                         <td class="pr-4">
-                                            @if ($rx->status->value === 'completed')
+                                            @if (($rx->fulfillment_mode ?? 'in_house') === 'external')
+                                                <x-badge color="amber">External prescription</x-badge>
+                                            @elseif ($rx->status->value === 'completed')
                                                 <x-badge color="green">Dispensed</x-badge>
                                             @elseif ($rx->pharmacy_ordered_at)
                                                 <x-badge color="blue">Sent to pharmacy</x-badge>
@@ -201,6 +207,9 @@
                                             @endif
                                         </td>
                                         <td class="text-right">
+                                            @if (($rx->fulfillment_mode ?? 'in_house') === 'external')
+                                                <a href="{{ route('consultations.prescriptions.print', [$visit, $rx]) }}" target="_blank" class="text-xs font-medium text-teal-700 hover:underline">Print</a>
+                                            @endif
                                             @if ($rx->requires_in_facility_administration)
                                                 <span class="block text-xs text-blue-700">Nurse: {{ $rx->administered_count }}/{{ $rx->required_administration_count }} doses</span>
                                             @endif
@@ -222,7 +231,7 @@
                     <p class="mb-4 text-sm text-slate-500">No drugs prescribed.</p>
                 @endif
 
-                @if ($editable && $prescriptionDrafts->isNotEmpty())
+                @if ($editable && $prescriptionDrafts->isNotEmpty() && $prescriptionFulfillmentMode === 'in_house')
                     <form method="POST" action="{{ route('consultations.prescriptions.place-order', $visit) }}" class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
                         @csrf
                         <p class="text-sm text-blue-950">Send {{ $prescriptionDrafts->count() }} pending drug{{ $prescriptionDrafts->count() === 1 ? '' : 's' }} or injection{{ $prescriptionDrafts->count() === 1 ? '' : 's' }} to pharmacy now. The consultation can remain open.</p>
@@ -236,16 +245,22 @@
                         @csrf
 
                         <div class="sm:col-span-2">
-                            <label class="{{ $label }}">Drug</label>
-                            <select name="drug_id" required class="{{ $input }}">
-                                <option value="">Select drug…</option>
-                                @foreach ($drugs as $drug)
-                                    <option value="{{ $drug->id }}" @selected(old('drug_id') == $drug->id)>
-                                        {{ $drug->display_name }}: {{ $drug->available_quantity }} available · ₦{{ number_format((float) $drug->unit_price, 2) }} / unit
-                                    </option>
-                                @endforeach
-                            </select>
-                            @error('drug_id')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                            @if ($prescriptionFulfillmentMode === 'external')
+                                <label class="{{ $label }}">Medication</label>
+                                <input name="medication_name" type="text" required maxlength="150" placeholder="Medication name, strength, and form" value="{{ old('medication_name') }}" class="{{ $input }}">
+                                @error('medication_name')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                            @else
+                                <label class="{{ $label }}">Drug</label>
+                                <select name="drug_id" required class="{{ $input }}">
+                                    <option value="">Select drug…</option>
+                                    @foreach ($drugs as $drug)
+                                        <option value="{{ $drug->id }}" @selected(old('drug_id') == $drug->id)>
+                                            {{ $drug->display_name }}: {{ $drug->available_quantity }} available · ₦{{ number_format((float) $drug->unit_price, 2) }} / unit
+                                        </option>
+                                    @endforeach
+                                </select>
+                                @error('drug_id')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                            @endif
                         </div>
 
                         <div>
@@ -274,6 +289,11 @@
                             <input name="instructions" type="text" placeholder="e.g. Take after meals" value="{{ old('instructions') }}" class="{{ $input }}">
                         </div>
 
+                        @if ($prescriptionFulfillmentMode === 'external')
+                            <div class="sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">This order will be kept in the consultation history and printed for collection at an external pharmacy. It will not use hospital stock or add a drug charge to the hospital invoice.</div>
+                        @endif
+
+                        @if ($prescriptionFulfillmentMode === 'in_house')
                         <div class="sm:col-span-2 rounded-lg border border-slate-200 bg-white p-3">
                             <label class="flex items-start gap-3 text-sm">
                                 <input type="checkbox" name="requires_in_facility_administration" value="1"
@@ -291,6 +311,7 @@
                                 @error('required_administration_count')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                             </div>
                         </div>
+                        @endif
 
                         <div class="sm:col-span-2">
                             <button class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">Add to prescription</button>

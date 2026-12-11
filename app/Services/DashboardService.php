@@ -319,7 +319,7 @@ class DashboardService
     /** Count prescriptions still awaiting dispensing from completed and inpatient visits. */
     private function awaitingDispensing(): int
     {
-        return Visit::withStatus(VisitStatus::Completed, VisitStatus::Inpatient)->whereHas('prescriptions', fn ($q) => $q->pending())->count();
+        return Visit::withStatus(VisitStatus::Completed, VisitStatus::Inpatient)->whereHas('prescriptions', fn ($query) => $query->pending()->where('fulfillment_mode', 'in_house'))->count();
     }
 
     /** Count distinct patients with completed prescriptions dispensed today in the current hospital. */

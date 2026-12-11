@@ -9,14 +9,17 @@
         $insulinMachineBlock = $admission->insulinMachineBlocks->first();
         $insulinMachineUses = $insulinMachineBlock?->uses ?? collect();
         $insulinPrescriptions = $visit->prescriptions->filter(fn ($prescription) =>
-            str_contains(strtolower($prescription->drug->display_name), 'insulin')
+            ($prescription->fulfillment_mode ?? 'in_house') === 'in_house'
+            &&
+            str_contains(strtolower($prescription->display_name), 'insulin')
             && $prescription->status->value === 'completed'
             && $prescription->is_paid
             && $prescription->stockReservation?->status === 'fulfilled'
         )->values();
-        $hasInsulinPrescription = $visit->prescriptions->contains(fn ($prescription) => str_contains(strtolower($prescription->drug->display_name), 'insulin'));
+        $hasInsulinPrescription = $visit->prescriptions->contains(fn ($prescription) => ($prescription->fulfillment_mode ?? 'in_house') === 'in_house' && str_contains(strtolower($prescription->display_name), 'insulin'));
         $fluidPrescriptions = $visit->prescriptions->filter(fn ($prescription) =>
-            $prescription->drug->is_fluid
+            ($prescription->fulfillment_mode ?? 'in_house') === 'in_house'
+            && $prescription->drug?->is_fluid
             && $prescription->status->value === 'completed'
             && $prescription->is_paid
             && $prescription->stockReservation?->status === 'fulfilled'
@@ -42,6 +45,46 @@
     @if (session('success'))<div class="mb-5 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{{ session('success') }}</div>@endif
     @if ($errors->any())
         <div class="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"><p class="font-semibold">Please review the information below.</p><ul class="mt-1 list-disc pl-5">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
+    @endif
+
+    @if ($admission->surgeryBookings->isNotEmpty())
+        <section class="mb-6 rounded-xl border border-violet-200 bg-white p-5 shadow-sm">
+            <h2 class="font-semibold text-slate-900">Surgery and perioperative care</h2>
+            <p class="mt-1 text-sm text-slate-600">This admission is linked to the patient’s surgery booking. Complete the pre-operative checks before starting and record the postoperative plan before discharge.</p>
+            <div class="mt-4 space-y-4">
+                @foreach ($admission->surgeryBookings as $booking)
+                    <article class="rounded-lg border p-4">
+                        <div class="flex flex-wrap justify-between gap-2"><div><p class="font-medium">{{ $booking->procedure_name }}{{ $booking->eye ? ' · '.ucfirst($booking->eye).' eye' : '' }}</p><p class="text-sm text-slate-500">{{ $booking->scheduled_at->format('d M Y, g:i A') }} · Surgeon {{ $booking->surgeon->name }}</p></div><x-badge :color="$booking->status === 'completed' ? 'green' : ($booking->status === 'cancelled' ? 'red' : 'amber')">{{ str_replace('_', ' ', ucfirst($booking->status)) }}</x-badge></div>
+                        @if ($booking->preoperative_assessment)<p class="mt-3 text-sm"><strong>Pre-operative assessment:</strong> {{ $booking->preoperative_assessment }}</p>@endif
+                        @if ($booking->operation_notes)<p class="mt-2 text-sm"><strong>Operation:</strong> {{ $booking->operation_notes }}</p>@endif
+                        @if ($booking->postoperative_notes)<p class="mt-2 text-sm"><strong>Postoperative care:</strong> {{ $booking->postoperative_notes }}</p>@endif
+                        @if ($booking->surgery_started_at)<p class="mt-2 text-sm"><strong>Started:</strong> {{ $booking->surgery_started_at->format('d M Y, g:i A') }}{{ $booking->surgeryStarter?->name ? ' by '.$booking->surgeryStarter->name : '' }}</p>@endif
+                        @if ($booking->cancellation_reason)<p class="mt-2 text-sm text-red-700"><strong>Cancellation reason:</strong> {{ $booking->cancellation_reason }}</p>@endif
+                        @if ($booking->follow_up_date)<p class="mt-2 text-sm"><strong>Follow-up:</strong> {{ $booking->follow_up_date->format('d M Y') }}</p>@endif
+                        @if ($isActive && auth()->id() === $booking->surgeon_id)
+                            <form method="POST" action="{{ route('consultations.surgeries.update', [$visit, $booking]) }}" class="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-2">
+                                @csrf @method('PATCH')
+                                @if ($booking->status === 'booked')
+                                    <input type="hidden" name="phase" value="preoperative"><label class="{{ $label }} sm:col-span-2">Pre-operative assessment<textarea name="preoperative_assessment" required rows="2" class="{{ $input }}"></textarea></label><div class="sm:col-span-2 flex justify-end"><button class="rounded-lg border px-3 py-2 text-sm">Complete pre-op assessment</button></div>
+                                @elseif ($booking->status === 'preoperative_ready')
+                                    <input type="hidden" name="phase" value="start"><p class="self-center text-sm">Pre-op is complete. Start the procedure when ready.</p><div class="flex justify-end"><button class="rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white">Start surgery</button></div>
+                                @elseif ($booking->status === 'in_progress')
+                                    <input type="hidden" name="phase" value="complete"><label class="{{ $label }}">Operation notes<textarea name="operation_notes" required rows="2" class="{{ $input }}"></textarea></label><label class="{{ $label }}">Post-operative care<textarea name="postoperative_notes" required rows="2" class="{{ $input }}"></textarea></label><label class="{{ $label }}">Follow-up date<input type="date" name="follow_up_date" class="{{ $input }}"></label><div class="flex items-end justify-end"><button class="rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white">Complete surgery and record post-op</button></div>
+                                @endif
+                            </form>
+                            @if (in_array($booking->status, ['booked', 'preoperative_ready'], true))
+                                <form method="POST" action="{{ route('consultations.surgeries.update', [$visit, $booking]) }}" class="mt-3 flex flex-wrap gap-2">
+                                    @csrf @method('PATCH')
+                                    <input type="hidden" name="phase" value="cancel">
+                                    <input name="cancellation_reason" required maxlength="1000" placeholder="Reason to cancel" class="rounded-lg border-slate-300 text-sm">
+                                    <button class="text-sm font-medium text-red-700 hover:underline">Cancel surgery booking</button>
+                                </form>
+                            @endif
+                        @endif
+                    </article>
+                @endforeach
+            </div>
+        </section>
     @endif
 
     {{-- The admission is the entry point for labor and links to the shared maternity episode afterward. --}}
@@ -137,7 +180,7 @@
                             <div class="grid gap-3 sm:grid-cols-2">
                                 <label class="{{ $label }}">Entry<select id="fluid-flow" name="flow" required class="{{ $input }}"><option value="intake" @selected($fluidDefaultFlow === 'intake') @disabled($fluidPrescriptions->isEmpty())>Intake</option><option value="output" @selected($fluidDefaultFlow === 'output')>Output</option></select></label>
                                 <label class="{{ $label }}">Route / output<select name="route_or_output" required class="{{ $input }}"><optgroup label="Intake"><option value="oral">Oral</option><option value="subcutaneous">Subcutaneous</option><option value="gastric">Gastric</option><option value="drip">Drip</option><option value="rectal">Rectal</option><option value="IV">IV</option><option value="IP">IP</option></optgroup><optgroup label="Output"><option value="urine">Urine</option><option value="aspiration">Aspiration</option><option value="vomit">Vomit</option><option value="NG">NG</option><option value="bowels">Bowels</option><option value="other">Other</option></optgroup></select></label>
-                                <label id="fluid-prescription-field" class="{{ $label }} sm:col-span-2">Paid, dispensed fluid prescription<select id="fluid-prescription" name="prescription_id" class="{{ $input }}"><option value="">Select prescribed fluid</option>@foreach ($fluidPrescriptions as $prescription)<option value="{{ $prescription->id }}" @selected(old('prescription_id') == $prescription->id)>{{ $prescription->drug->display_name }} · {{ $prescription->dosage }} · {{ $prescription->frequency }}</option>@endforeach</select></label>
+                                <label id="fluid-prescription-field" class="{{ $label }} sm:col-span-2">Paid, dispensed fluid prescription<select id="fluid-prescription" name="prescription_id" class="{{ $input }}"><option value="">Select prescribed fluid</option>@foreach ($fluidPrescriptions as $prescription)<option value="{{ $prescription->id }}" @selected(old('prescription_id') == $prescription->id)>{{ $prescription->display_name }} · {{ $prescription->dosage }} · {{ $prescription->frequency }}</option>@endforeach</select></label>
                                 <label class="{{ $label }}">Quantity (mL)<input name="quantity_ml" type="number" min="1" max="100000" required class="{{ $input }}"></label>
                                 <label class="{{ $label }}">Drip rate (drops/min)<input name="drops_per_minute" type="number" min="1" max="300" class="{{ $input }}"></label>
                             </div><button class="rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white">Add fluid entry</button>
@@ -193,7 +236,7 @@
                                         @if ($insulinPrescriptions->isNotEmpty())
                                             <form method="POST" action="{{ route('admissions.insulin-machine-blocks.uses.store', $admission) }}" class="space-y-3 border-t pt-3">
                                                 @csrf
-                                                <label class="{{ $label }}">Paid, dispensed insulin order<select name="prescription_id" required class="{{ $input }}"><option value="">Select insulin prescription</option>@foreach ($insulinPrescriptions as $prescription)<option value="{{ $prescription->id }}">{{ $prescription->drug->display_name }} · {{ $prescription->dosage }} · {{ $prescription->frequency }}</option>@endforeach</select></label>
+                                                <label class="{{ $label }}">Paid, dispensed insulin order<select name="prescription_id" required class="{{ $input }}"><option value="">Select insulin prescription</option>@foreach ($insulinPrescriptions as $prescription)<option value="{{ $prescription->id }}">{{ $prescription->display_name }} · {{ $prescription->dosage }} · {{ $prescription->frequency }}</option>@endforeach</select></label>
                                                 <label class="{{ $label }}">Bottle label / batch (optional)<input name="bottle_label" maxlength="100" class="{{ $input }}"></label>
                                                 <p class="text-xs text-slate-500">Opening a bottle is recorded now. Record each administered dose in the linked nursing insulin chart.</p>
                                                 <button class="rounded-lg bg-teal-700 px-3 py-2 text-sm font-semibold text-white">Record insulin bottle use</button>
@@ -426,22 +469,30 @@
                     <form method="POST" action="{{ route('admissions.prescriptions.store', $admission) }}" class="grid gap-4 border-b bg-slate-50 p-5 sm:grid-cols-2">
                         @csrf
                         <div class="sm:col-span-2">
-                            <label class="{{ $label }}">Medicine or injection <span class="text-red-600">*</span>
-                                <select name="drug_id" required class="{{ $input }}">
-                                    <option value="">Select medicine</option>
-                                    @foreach ($drugs as $drug)
-                                        <option value="{{ $drug->id }}" @selected(old('drug_id') == $drug->id)>{{ $drug->display_name }} · {{ $drug->available_quantity }} available</option>
-                                    @endforeach
-                                </select>
-                            </label>
-                            @error('drug_id')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                            @if ($drugs->isEmpty())<p class="mt-1 text-sm text-amber-700">No active medicines with available stock are in the catalogue.</p>@endif
+                            @if ($prescriptionFulfillmentMode === 'external')
+                                <label class="{{ $label }}">Medication <span class="text-red-600">*</span><input name="medication_name" required maxlength="150" value="{{ old('medication_name') }}" placeholder="Medication name, strength, and form" class="{{ $input }}"></label>
+                                @error('medication_name')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                            @else
+                                <label class="{{ $label }}">Medicine or injection <span class="text-red-600">*</span>
+                                    <select name="drug_id" required class="{{ $input }}">
+                                        <option value="">Select medicine</option>
+                                        @foreach ($drugs as $drug)
+                                            <option value="{{ $drug->id }}" @selected(old('drug_id') == $drug->id)>{{ $drug->display_name }} · {{ $drug->available_quantity }} available</option>
+                                        @endforeach
+                                    </select>
+                                </label>
+                                @error('drug_id')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                                @if ($drugs->isEmpty())<p class="mt-1 text-sm text-amber-700">No active medicines with available stock are in the catalogue.</p>@endif
+                            @endif
                         </div>
                         <label class="{{ $label }}">Dose <span class="text-red-600">*</span><input name="dosage" required maxlength="100" value="{{ old('dosage') }}" placeholder="e.g. 500 mg or 1 vial" class="{{ $input }}"></label>
                         <label class="{{ $label }}">Frequency <span class="text-red-600">*</span><select name="frequency" required class="{{ $input }}">@foreach (['Once daily', 'Twice daily', 'Three times daily', 'Four times daily', 'At night', 'When required'] as $frequency)<option @selected(old('frequency') === $frequency)>{{ $frequency }}</option>@endforeach</select></label>
                         <label class="{{ $label }}">Duration <span class="text-red-600">*</span><input name="duration" required maxlength="100" value="{{ old('duration') }}" placeholder="e.g. 3 days" class="{{ $input }}"></label>
                         <label class="{{ $label }}">Quantity for pharmacy <span class="text-red-600">*</span><input name="quantity" type="number" min="1" max="1000" required value="{{ old('quantity') }}" class="{{ $input }}">@error('quantity')<span class="mt-1 block text-red-600">{{ $message }}</span>@enderror</label>
                         <label class="{{ $label }} sm:col-span-2">Order instructions / administration route<input name="instructions" maxlength="255" value="{{ old('instructions') }}" placeholder="e.g. IV, dilute as directed; include relevant nursing instructions" class="{{ $input }}"></label>
+                        @if ($prescriptionFulfillmentMode === 'external')
+                            <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 sm:col-span-2">This external prescription will remain in the inpatient history and can be printed for the patient. It will not be sent to hospital pharmacy or administered by ward nursing.</div>
+                        @else
                         <div class="rounded-lg border border-teal-200 bg-white p-4 sm:col-span-2">
                             <label class="flex items-start gap-3 text-sm">
                                 <input type="checkbox" name="requires_in_facility_administration" value="1" @checked(old('requires_in_facility_administration', true)) class="mt-0.5 rounded border-slate-300 text-teal-700 focus:ring-teal-600">
@@ -450,6 +501,7 @@
                             <label class="{{ $label }} mt-3 block max-w-xs">Number of nursing administrations<input name="required_administration_count" type="number" min="1" max="100" value="{{ old('required_administration_count', 1) }}" class="{{ $input }}"></label>
                             @error('required_administration_count')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                         </div>
+                        @endif
                         <div class="sm:col-span-2 flex justify-end"><button class="rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800">Add inpatient order</button></div>
                     </form>
                 @endif
@@ -458,7 +510,7 @@
                         <thead class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3">Medicine</th><th class="px-4 py-3">Directions</th><th class="px-4 py-3">Dispensing</th><th class="px-4 py-3">Nursing doses</th></tr></thead>
                         <tbody class="divide-y divide-slate-100">
                             @forelse ($visit->prescriptions as $prescription)
-                                <tr><td class="px-4 py-3 font-medium">{{ $prescription->drug->display_name }}</td><td class="px-4 py-3">{{ $prescription->dosage }} · {{ $prescription->frequency }} · {{ $prescription->duration }}</td><td class="px-4 py-3">{{ $prescription->status->label() }}</td><td class="px-4 py-3">{{ $prescription->requires_in_facility_administration ? $prescription->administrations->where('status', 'administered')->count().' / '.$prescription->required_administration_count : 'Not required' }}</td></tr>
+                                <tr><td class="px-4 py-3 font-medium">{{ $prescription->display_name }}@if (($prescription->fulfillment_mode ?? 'in_house') === 'external')<a class="ml-2 text-xs font-medium text-teal-700 hover:underline" target="_blank" href="{{ route('consultations.prescriptions.print', [$visit, $prescription]) }}">Print</a>@endif</td><td class="px-4 py-3">{{ $prescription->dosage }} · {{ $prescription->frequency }} · {{ $prescription->duration }}</td><td class="px-4 py-3">{{ ($prescription->fulfillment_mode ?? 'in_house') === 'external' ? 'External prescription' : $prescription->status->label() }}</td><td class="px-4 py-3">{{ $prescription->requires_in_facility_administration ? $prescription->administrations->where('status', 'administered')->count().' / '.$prescription->required_administration_count : 'Not required' }}</td></tr>
                             @empty
                                 <tr><td colspan="4" class="px-4 py-8 text-center text-slate-500">No medication orders are linked to this consultation.</td></tr>
                             @endforelse
@@ -468,8 +520,8 @@
                 <div class="border-t p-5">
                     <div class="mb-3"><h4 class="font-semibold text-slate-900">Insulin administration chart</h4><p class="mt-1 text-sm text-slate-500">Record bottle openings in the insulin machine chart above. Nurses record each dose, route, and site through the linked nursing care form after the machine block and insulin prescription are paid and dispensed.</p></div>
                     <div class="overflow-x-auto"><table class="min-w-full divide-y divide-slate-200 text-sm"><thead class="bg-slate-50 text-left text-xs uppercase text-slate-500"><tr><th class="px-3 py-2">Date / time</th><th class="px-3 py-2">Insulin type</th><th class="px-3 py-2">Route</th><th class="px-3 py-2">Dose</th><th class="px-3 py-2">Nurse</th></tr></thead><tbody class="divide-y divide-slate-100">
-                        @php $insulinRecords = $visit->prescriptions->filter(fn($rx) => str_contains(strtolower($rx->drug->display_name), 'insulin'))->flatMap(fn($rx) => $rx->administrations->where('status', 'administered')->map(fn($entry) => ['rx' => $rx, 'entry' => $entry]))->sortByDesc(fn($item) => $item['entry']->administered_at); @endphp
-                        @forelse($insulinRecords as $item)<tr><td class="px-3 py-2">{{ $item['entry']->administered_at?->format('d M Y, g:i A') ?? '—' }}</td><td class="px-3 py-2">{{ $item['rx']->drug->display_name }}</td><td class="px-3 py-2">{{ $item['entry']->route ?: '—' }}</td><td class="px-3 py-2">{{ $item['entry']->dose ?: $item['rx']->dosage }}</td><td class="px-3 py-2">{{ $item['entry']->nurse?->name ?? '—' }}</td></tr>@empty<tr><td colspan="5" class="px-3 py-6 text-center text-slate-500">No insulin administrations recorded. Use the linked nursing care workflow to record an administered prescription.</td></tr>@endforelse
+                        @php $insulinRecords = $visit->prescriptions->filter(fn($rx) => str_contains(strtolower($rx->display_name), 'insulin'))->flatMap(fn($rx) => $rx->administrations->where('status', 'administered')->map(fn($entry) => ['rx' => $rx, 'entry' => $entry]))->sortByDesc(fn($item) => $item['entry']->administered_at); @endphp
+                        @forelse($insulinRecords as $item)<tr><td class="px-3 py-2">{{ $item['entry']->administered_at?->format('d M Y, g:i A') ?? '—' }}</td><td class="px-3 py-2">{{ $item['rx']->display_name }}</td><td class="px-3 py-2">{{ $item['entry']->route ?: '—' }}</td><td class="px-3 py-2">{{ $item['entry']->dose ?: $item['rx']->dosage }}</td><td class="px-3 py-2">{{ $item['entry']->nurse?->name ?? '—' }}</td></tr>@empty<tr><td colspan="5" class="px-3 py-6 text-center text-slate-500">No insulin administrations recorded. Use the linked nursing care workflow to record an administered prescription.</td></tr>@endforelse
                     </tbody></table></div>
                 </div>
             </section>

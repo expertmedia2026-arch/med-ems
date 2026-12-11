@@ -175,6 +175,10 @@ class GlobalAdminHospitalService
                 ]);
                 $this->context->set((int) $hospital->id);
 
+                $enabledModules = ($data['facility_type'] ?? 'hospital') === 'standalone_pharmacy'
+                    ? ['pharmacy', 'finance_reports', 'staff_roster']
+                    : ($data['modules'] ?? []);
+
                 if ($createInitialAdmin) {
                     $this->createHospitalAdministrator($hospital, $data);
                 }
@@ -182,11 +186,9 @@ class GlobalAdminHospitalService
                 HospitalSetting::create([
                     'hospital_id' => $hospital->id,
                     'name' => $hospital->name,
+                    'prescription_fulfillment_mode' => in_array('pharmacy', $enabledModules, true) ? 'in_house' : 'external',
                 ]);
 
-                $enabledModules = ($data['facility_type'] ?? 'hospital') === 'standalone_pharmacy'
-                    ? ['pharmacy', 'finance_reports', 'staff_roster']
-                    : ($data['modules'] ?? []);
                 foreach (self::MODULES as $key => $label) {
                     $hospital->modules()->create([
                         'module' => $key,
@@ -298,6 +300,10 @@ class GlobalAdminHospitalService
                     $module = HospitalModule::query()->firstOrNew(['module' => $key]);
                     $module->enabled = in_array($key, $enabledModules, true);
                     $module->save();
+                }
+
+                if (! in_array('pharmacy', $enabledModules, true)) {
+                    HospitalSetting::current()->update(['prescription_fulfillment_mode' => 'external']);
                 }
 
                 if (! $hospital->isStandalonePharmacy()) {
