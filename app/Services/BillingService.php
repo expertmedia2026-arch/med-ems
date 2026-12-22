@@ -137,6 +137,21 @@ class BillingService
                 ]);
             }
 
+            foreach ($visit->consultationServiceOrders as $order) {
+                if (in_array("{$order->getMorphClass()}:{$order->id}", $billed, true)) {
+                    continue;
+                }
+
+                $invoice->items()->create([
+                    'category' => 'service',
+                    'description' => $order->service_name,
+                    'quantity' => $order->quantity,
+                    'unit_price' => $order->unit_price,
+                    'billable_type' => $order->getMorphClass(),
+                    'billable_id' => $order->id,
+                ]);
+            }
+
             return $invoice->fresh();
         });
     }

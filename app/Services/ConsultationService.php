@@ -7,6 +7,7 @@ use App\Enums\Role;
 use App\Enums\VisitStatus;
 use App\Enums\WorkStatus;
 use App\Models\Department;
+use App\Models\DepartmentService;
 use App\Models\Drug;
 use App\Models\HospitalSetting;
 use App\Models\LabTest;
@@ -77,16 +78,20 @@ class ConsultationService
         abort_if($visit->is_brought_in_dead, 404, 'BID arrivals use the A&E confirmation workflow.');
 
         $visit->load([
-            'patient', 'vitals', 'emergencyObservations.recorder', 'emergencyProgressNotes.author', 'emergencyMedicationUses.drug', 'emergencyMedicationUses.recorder', 'emergencyMedicationUses.invoiceItem', 'emergencyItemUses.item', 'emergencyItemUses.recorder', 'emergencyItemUses.invoiceItem', 'prescriptions.drug', 'prescriptions.invoiceItem', 'prescriptions.stockReservation', 'prescriptions.administrations.nurse', 'prescriptions.administrationWaiver',
+            'patient', 'department', 'vitals', 'emergencyObservations.recorder', 'emergencyProgressNotes.author', 'emergencyMedicationUses.drug', 'emergencyMedicationUses.recorder', 'emergencyMedicationUses.invoiceItem', 'emergencyItemUses.item', 'emergencyItemUses.recorder', 'emergencyItemUses.invoiceItem', 'prescriptions.drug', 'prescriptions.invoiceItem', 'prescriptions.stockReservation', 'prescriptions.administrations.nurse', 'prescriptions.administrationWaiver',
             'labRequests.test', 'labRequests.attachments', 'labRequests.invoiceItem',
             'eyeClinicRecord.recorder', 'surgeryBookings.surgeon', 'surgeryBookings.booker',
             'surgeryBookings.preoperativeCompleter', 'surgeryBookings.postoperativeCompleter',
             'surgeryBookings.surgeryStarter',
+            'consultationServiceOrders.invoiceItem', 'externalLabRequests.requester',
         ]);
+
+        $hospitalHasLaboratory = $doctor->hospital?->hasModule('laboratory') ?? false;
 
         return [
             'visit' => $visit,
             'editable' => $visit->isOpenFor($doctor),
+            'hasInHouseLaboratory' => $hospitalHasLaboratory,
             'prescriptionFulfillmentMode' => HospitalSetting::current()->prescription_fulfillment_mode ?? 'in_house',
             'history' => $visit->patient->visits()->with('doctor')->where('id', '!=', $visit->id)
                 ->where('doctor_id', $doctor->id)
@@ -95,6 +100,12 @@ class ConsultationService
                 ? collect()
                 : Drug::active()->whereRaw('(stock_quantity - reserved_quantity) > 0')->orderBy('name')->get(),
             'tests' => LabTest::active()->orderBy('name')->get(),
+            'departmentServices' => DepartmentService::query()
+                ->where('department_id', $visit->department_id)
+                ->where('is_active', true)
+                ->orderBy('category')
+                ->orderBy('name')
+                ->get(),
             'wardDepartments' => Department::where('has_ward', true)->orderBy('name')->get(),
             'surgeons' => User::query()->where('role', Role::Doctor->value)->where('is_active', true)->orderBy('name')->get(),
             'emergencyStockItems' => $visit->is_emergency ? $this->emergencyPharmacy->useOptions() : collect(),
@@ -117,6 +128,7 @@ class ConsultationService
             'eyeClinicRecord.recorder', 'surgeryBookings.surgeon', 'surgeryBookings.booker',
             'surgeryBookings.preoperativeCompleter', 'surgeryBookings.postoperativeCompleter',
             'surgeryBookings.surgeryStarter',
+            'consultationServiceOrders.invoiceItem', 'externalLabRequests.requester',
         ]);
     }
 

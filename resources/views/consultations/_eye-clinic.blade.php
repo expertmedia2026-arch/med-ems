@@ -1,8 +1,11 @@
-<section class="mb-6 rounded-xl border bg-white shadow-sm">
-    <div class="border-b px-5 py-4">
-        <h3 class="font-semibold text-slate-900">Eye clinic and surgery</h3>
-        <p class="mt-1 text-sm text-slate-500">Record eye findings, spectacle orders, surgery booking, and the pre- and postoperative plan.</p>
-    </div>
+<details class="mb-6 rounded-xl border bg-white shadow-sm">
+    <summary class="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 marker:hidden">
+        <span>
+            <span class="block font-semibold text-slate-900">Eye clinic and surgery</span>
+            <span class="mt-1 block text-sm text-slate-500">Eye examination, glasses, surgery bookings, and perioperative care</span>
+        </span>
+        <span class="shrink-0 rounded-full border border-slate-200 px-3 py-1 text-xs font-medium text-slate-600">Optional details</span>
+    </summary>
     <div class="space-y-6 p-5">
         @if ($editable)
             <form method="POST" action="{{ route('consultations.eye-clinic.update', $visit) }}" class="grid gap-4 sm:grid-cols-2">
@@ -97,4 +100,4 @@
             </div>
         @endif
     </div>
-</section>
+</details>

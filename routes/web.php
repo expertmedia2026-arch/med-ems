@@ -4,6 +4,7 @@ use App\Http\Controllers\AdmissionController;
 use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\ConsultationController;
+use App\Http\Controllers\ConsultationOrderController;
 use App\Http\Controllers\ConsultationTypeController;
 use App\Http\Controllers\CsvTransferController;
 use App\Http\Controllers\DashboardController;
@@ -353,6 +354,11 @@ Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'staff'])->grou
 
         Route::post('{visit}/lab-requests', [LabRequestController::class, 'store'])->name('lab-requests.store');
         Route::delete('{visit}/lab-requests/{labRequest}', [LabRequestController::class, 'destroy'])->name('lab-requests.destroy');
+
+        Route::post('{visit}/department-service-orders', [ConsultationOrderController::class, 'storeDepartmentService'])->name('department-service-orders.store');
+        Route::delete('{visit}/department-service-orders/{consultationServiceOrder}', [ConsultationOrderController::class, 'destroyDepartmentService'])->name('department-service-orders.destroy');
+        Route::post('{visit}/external-lab-requests', [ConsultationOrderController::class, 'storeExternalLabRequest'])->name('external-lab-requests.store');
+        Route::get('{visit}/external-lab-requests/{externalLabRequest}/print', [ConsultationOrderController::class, 'printExternalLabRequest'])->name('external-lab-requests.print');
     });
 
     // ---------------- Laboratory ----------------

@@ -11,13 +11,14 @@ use App\Models\Hospital;
 use App\Models\HospitalModule;
 use App\Models\HospitalSetting;
 use App\Models\HospitalWorkflow;
+use App\Models\LabTest;
 use App\Models\Patient;
+use App\Models\StaffDuty;
 use App\Models\User;
 use App\Services\GlobalAdminHospitalService;
 use App\Support\HospitalContext;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
 
 class OphthalmologyDemoSeeder extends Seeder
 {
@@ -34,10 +35,6 @@ class OphthalmologyDemoSeeder extends Seeder
             ['name' => self::HOSPITAL_NAME, 'facility_type' => 'hospital', 'is_active' => true],
         );
 
-        if ($hospital->name !== self::HOSPITAL_NAME) {
-            throw new RuntimeException('The demo hospital slug is already used by a different hospital.');
-        }
-
         $context = app(HospitalContext::class);
         $previousHospitalId = $context->id();
         $context->set((int) $hospital->id);
@@ -49,7 +46,8 @@ class OphthalmologyDemoSeeder extends Seeder
                 $staff = $this->seedStaff($departments);
                 $this->seedConsultationTypes($departments['Ophthalmology']);
                 $this->seedDepartmentCharges($departments['Ophthalmology']);
-                $this->seedPatient();
+                $this->seedDiagnosticTests($departments['Ophthalmology']);
+                $this->seedPatients();
 
                 $departments['Ophthalmology']->update(['hod_id' => $staff['doctor']->id]);
                 $departments[Department::FINANCE_NAME]->update(['hod_id' => $staff['accountant']->id]);
@@ -59,6 +57,7 @@ class OphthalmologyDemoSeeder extends Seeder
         }
 
         $this->command?->info('Ophthalmology demo hospital is ready (ID '.$hospital->id.').');
+        $this->call(OphthalmologyWorkflowDemoSeeder::class);
     }
 
     private function seedSettings(Hospital $hospital): void
@@ -73,7 +72,7 @@ class OphthalmologyDemoSeeder extends Seeder
             ],
         );
 
-        $enabledModules = ['inpatient', 'appointments', 'staff_roster', 'finance_reports', 'patient_id_card'];
+        $enabledModules = ['inpatient', 'appointments', 'laboratory', 'staff_roster', 'finance_reports', 'patient_id_card'];
         foreach (array_keys(GlobalAdminHospitalService::MODULES) as $module) {
             HospitalModule::updateOrCreate(
                 ['hospital_id' => $hospital->id, 'module' => $module],
@@ -115,15 +114,25 @@ class OphthalmologyDemoSeeder extends Seeder
     }
 
     /** @param array<string, Department> $departments
-     * @return array{admin: User, receptionist: User, doctor: User, nurse: User, accountant: User}
+     * @return array{admin: User, receptionist: User, receptionist_2: User, doctor: User, surgeon: User, optometrist: User, nurse: User, theatre_nurse: User, lab_technician: User, accountant: User}
      */
     private function seedStaff(array $departments): array
     {
+        $formerClinicNurse = User::query()->where('email', 'clinic.nurse@visioncare-demo.test')->first();
+        if ($formerClinicNurse && ! User::query()->where('email', 'diagnostics@visioncare-demo.test')->exists()) {
+            $formerClinicNurse->update(['email' => 'diagnostics@visioncare-demo.test']);
+        }
+
         $staffDetails = [
             'admin' => ['Hospital Administrator', 'admin@visioncare-demo.test', Role::Admin, null],
             'receptionist' => ['Front Desk Receptionist', 'reception@visioncare-demo.test', Role::Receptionist, 'Ophthalmology'],
+            'receptionist_2' => ['Patient Services Coordinator', 'appointments@visioncare-demo.test', Role::Receptionist, 'Ophthalmology'],
             'doctor' => ['Dr. Ada Okafor', 'doctor@visioncare-demo.test', Role::Doctor, 'Ophthalmology'],
+            'surgeon' => ['Dr. Tunde Balogun', 'surgeon@visioncare-demo.test', Role::Doctor, 'Ophthalmology'],
+            'optometrist' => ['Dr. Nneka Obi', 'optometrist@visioncare-demo.test', Role::Doctor, 'Ophthalmology'],
             'nurse' => ['Nurse Chika Eze', 'nurse@visioncare-demo.test', Role::Nurse, 'Ophthalmology'],
+            'theatre_nurse' => ['Nurse Sola Ogun', 'theatre.nurse@visioncare-demo.test', Role::Nurse, 'Ophthalmology'],
+            'lab_technician' => ['Ayo Bakare, Ophthalmic Diagnostic Technician', 'diagnostics@visioncare-demo.test', Role::Lab, 'Ophthalmology'],
             'accountant' => ['Chief Accountant', 'accountant@visioncare-demo.test', Role::ChiefAccountant, Department::FINANCE_NAME],
         ];
         $staff = [];
@@ -143,19 +152,51 @@ class OphthalmologyDemoSeeder extends Seeder
             $staff[$key] = $user;
         }
 
-        foreach ([2, 9, 16] as $daysAhead) {
-            $availabilityDate = now()->addDays($daysAhead)->toDateString();
-            $availabilityExists = DoctorAvailability::query()
-                ->where('doctor_id', $staff['doctor']->id)
-                ->whereDate('date', $availabilityDate)
-                ->exists();
-
-            if (! $availabilityExists) {
-                DoctorAvailability::create(['doctor_id' => $staff['doctor']->id, 'date' => $availabilityDate]);
+        foreach (['doctor', 'surgeon', 'optometrist'] as $doctorKey) {
+            foreach ([2, 9, 16] as $daysAhead) {
+                DoctorAvailability::updateOrCreate(
+                    ['doctor_id' => $staff[$doctorKey]->id, 'date' => now()->addDays($daysAhead)->toDateString()],
+                );
             }
         }
 
+        if (HospitalModule::query()->where('module', 'staff_roster')->where('enabled', true)->exists()) {
+            $this->seedStaffRoster($staff);
+        }
+
         return $staff;
+    }
+
+    /** @param array<string, User> $staff */
+    private function seedStaffRoster(array $staff): void
+    {
+        $weekStart = now()->startOfWeek();
+
+        foreach (['doctor', 'surgeon', 'optometrist'] as $index => $doctorKey) {
+            StaffDuty::updateOrCreate(
+                ['user_id' => $staff[$doctorKey]->id, 'duty_date' => $weekStart->copy()->addDays($index * 2)->toDateString()],
+                ['shift' => '24_hour', 'assigned_by' => $staff['admin']->id],
+            );
+        }
+
+        foreach (['nurse', 'theatre_nurse'] as $nurseIndex => $nurseKey) {
+            foreach (range(0, 6) as $day) {
+                StaffDuty::updateOrCreate(
+                    ['user_id' => $staff[$nurseKey]->id, 'duty_date' => $weekStart->copy()->addDays($day)->toDateString()],
+                    [
+                        'shift' => $nurseIndex === 2 ? 'night' : 'morning',
+                        'assigned_by' => $staff['admin']->id,
+                    ],
+                );
+            }
+        }
+
+        foreach (range(0, 4) as $day) {
+            StaffDuty::updateOrCreate(
+                ['user_id' => $staff['lab_technician']->id, 'duty_date' => $weekStart->copy()->addDays($day)->toDateString()],
+                ['shift' => 'morning', 'assigned_by' => $staff['admin']->id],
+            );
+        }
     }
 
     private function seedConsultationTypes(Department $department): void
@@ -175,10 +216,6 @@ class OphthalmologyDemoSeeder extends Seeder
     private function seedDepartmentCharges(Department $department): void
     {
         foreach ([
-            ['Visual acuity test', 'diagnostic', 'Visual acuity assessment.', 2500],
-            ['Refraction test', 'diagnostic', 'Objective and subjective refraction.', 5000],
-            ['Tonometry', 'diagnostic', 'Intraocular pressure measurement.', 4000],
-            ['OCT scan', 'diagnostic', 'Optical coherence tomography imaging.', 15000],
             ['Cataract surgery', 'procedure', 'Cataract extraction procedure fee.', 250000],
             ['Minor eye procedure', 'procedure', 'Minor ophthalmic procedure fee.', 50000],
             ['Spectacle fitting', 'supply', 'Frame fitting and dispensing service.', 5000],
@@ -188,21 +225,65 @@ class OphthalmologyDemoSeeder extends Seeder
                 ['category' => $category, 'description' => $description, 'price' => $price, 'is_active' => true],
             );
         }
+
+        DepartmentService::query()
+            ->where('department_id', $department->id)
+            ->whereIn('name', ['Visual acuity test', 'Refraction test', 'Tonometry', 'OCT scan'])
+            ->delete();
     }
 
-    private function seedPatient(): void
+    private function seedDiagnosticTests(Department $department): void
     {
-        Patient::updateOrCreate(
-            ['email' => 'sample.patient@visioncare-demo.test'],
-            [
-                'first_name' => 'Sample',
-                'last_name' => 'Patient',
-                'gender' => 'female',
-                'date_of_birth' => '1988-05-14',
-                'phone' => '08000000001',
-                'address' => 'Lagos, Nigeria',
-                'hospital_number' => 'VC-OPH-00001',
-            ],
-        );
+        foreach ([
+            ['OPH-VA', 'Visual acuity test', 'Visual acuity', 'Clinical examination', 2500, 2, 'Distance and near visual acuity assessment for each eye.'],
+            ['OPH-REF', 'Refraction test', 'Refraction', 'Clinical examination', 5000, 4, 'Objective and subjective refraction with spectacle prescription findings.'],
+            ['OPH-TON', 'Tonometry', 'Intraocular pressure', 'Clinical examination', 4000, 2, 'Intraocular pressure measurement for both eyes.'],
+            ['OPH-OCT', 'OCT scan', 'Ophthalmic imaging', 'Imaging', 15000, 24, 'Optical coherence tomography imaging and report.'],
+        ] as [$code, $name, $category, $sampleType, $price, $turnaroundHours, $description]) {
+            LabTest::updateOrCreate(
+                ['department_id' => $department->id, 'name' => $name],
+                [
+                    'code' => $code,
+                    'category' => $category,
+                    'sample_type' => $sampleType,
+                    'turnaround_hours' => $turnaroundHours,
+                    'description' => $description,
+                    'price' => $price,
+                    'is_active' => true,
+                ],
+            );
+        }
+    }
+
+    private function seedPatients(): void
+    {
+        $patients = [
+            ['Amara', 'Okafor', 'female', '1988-05-14'], ['Chinedu', 'Eze', 'male', '1961-07-22'],
+            ['Ifeoma', 'Nwosu', 'female', '1954-03-14'], ['Tunde', 'Balogun', 'male', '1948-11-05'],
+            ['Ngozi', 'Obi', 'female', '1972-05-30'], ['Kelechi', 'Okeke', 'male', '1980-06-08'],
+            ['Nneka', 'Madu', 'female', '1968-01-19'], ['Emeka', 'Nwankwo', 'male', '1986-10-16'],
+            ['Adaeze', 'Umeh', 'female', '1977-02-18'], ['Obinna', 'Ezeani', 'male', '1958-09-12'],
+            ['Chiamaka', 'Onoh', 'female', '1991-12-03'], ['Ikenna', 'Anyanwu', 'male', '1976-04-25'],
+            ['Oluchi', 'Nnaji', 'female', '1984-05-23'], ['Nnamdi', 'Okorie', 'male', '1946-02-27'],
+            ['Ugochi', 'Nwafor', 'female', '1996-08-28'], ['Chukwudi', 'Onyema', 'male', '1965-08-09'],
+            ['Amarachi', 'Ekwueme', 'female', '1985-03-02'], ['Somtochukwu', 'Udeh', 'male', '1994-07-11'],
+            ['Ogechi', 'Onuoha', 'female', '1969-10-07'], ['Ifeanyi', 'Nnamani', 'male', '1970-05-06'],
+        ];
+
+        foreach ($patients as $index => [$firstName, $lastName, $gender, $dateOfBirth]) {
+            $number = $index + 1;
+            Patient::updateOrCreate(
+                ['email' => $number === 1 ? 'sample.patient@visioncare-demo.test' : sprintf('patient%02d@visioncare-demo.test', $number)],
+                [
+                    'first_name' => $firstName,
+                    'last_name' => $lastName,
+                    'gender' => $gender,
+                    'date_of_birth' => $dateOfBirth,
+                    'phone' => sprintf('0807000%04d', $number),
+                    'address' => 'Lagos, Nigeria',
+                    'hospital_number' => sprintf('VC-OPH-%05d', $number),
+                ],
+            );
+        }
     }
 }

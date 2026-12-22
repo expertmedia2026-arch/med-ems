@@ -10,7 +10,7 @@ use RuntimeException;
 
 #[Signature('hospital:seed-ophthalmology-demo
     {--force : Allow the command to run in production}')]
-#[Description('Create a standalone ophthalmology demo hospital with staff and service charges')]
+#[Description('Create the Vision Care ophthalmology clinic and seed its demo workflow')]
 class SeedOphthalmologyDemo extends Command
 {
     public function handle(OphthalmologyDemoSeeder $seeder): int
@@ -33,12 +33,9 @@ class SeedOphthalmologyDemo extends Command
 
         $this->newLine();
         $this->line('Hospital: Vision Care Ophthalmology Demo');
-        $this->line('Hospital admin: admin@visioncare-demo.test');
-        $this->line('Doctor: doctor@visioncare-demo.test');
-        $this->line('Receptionist: reception@visioncare-demo.test');
-        $this->line('Nurse: nurse@visioncare-demo.test');
-        $this->line('Accountant: accountant@visioncare-demo.test');
+        $this->line('Staff logins: admin@visioncare-demo.test, reception@visioncare-demo.test, appointments@visioncare-demo.test, doctor@visioncare-demo.test, surgeon@visioncare-demo.test, optometrist@visioncare-demo.test, nurse@visioncare-demo.test, theatre.nurse@visioncare-demo.test, diagnostics@visioncare-demo.test, accountant@visioncare-demo.test');
         $this->line('Password for all staff: password');
+        $this->line('Patients: 20 synthetic clinic records; all registration fees are paid.');
 
         return self::SUCCESS;
     }

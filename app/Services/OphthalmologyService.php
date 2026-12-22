@@ -33,6 +33,7 @@ class OphthalmologyService
     /** Save the eye examination and spectacle order for an active consultation. */
     public function saveEyeClinicRecord(Visit $visit, array $data, User $doctor): EyeClinicRecord
     {
+        $this->assertOphthalmologyVisit($visit);
         abort_unless($visit->isOpenFor($doctor), 403);
         $data['glasses_prescribed'] = $data['glasses_status'] !== 'not_required';
 
@@ -45,6 +46,7 @@ class OphthalmologyService
     /** Book an operation for a patient in the doctor's active consultation. */
     public function bookSurgery(Visit $visit, array $data, User $doctor): SurgeryBooking
     {
+        $this->assertOphthalmologyVisit($visit);
         abort_unless($visit->isOpenFor($doctor), 403);
 
         return SurgeryBooking::create([
@@ -62,6 +64,8 @@ class OphthalmologyService
     /** Record a pre-operative, operative, postoperative, or cancellation transition. */
     public function updateSurgeryPhase(SurgeryBooking $booking, array $data, User $actor): SurgeryBooking
     {
+        $visit = $booking->visit()->with('department')->firstOrFail();
+        $this->assertOphthalmologyVisit($visit);
         abort_unless($booking->surgeon_id === $actor->id || $booking->visit()->firstOrFail()->isOpenFor($actor), 403);
 
         return DB::transaction(function () use ($booking, $data, $actor): SurgeryBooking {
@@ -106,5 +110,10 @@ class OphthalmologyService
 
             return $booking->refresh();
         });
+    }
+
+    private function assertOphthalmologyVisit(Visit $visit): void
+    {
+        abort_unless($visit->department?->isOphthalmology(), 404);
     }
 }

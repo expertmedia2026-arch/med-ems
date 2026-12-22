@@ -7,6 +7,7 @@
         $input   = 'mt-1 block w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-teal-600 focus:ring-teal-600';
         $label   = 'block text-sm font-medium text-slate-700';
         $requested = $visit->labRequests->pluck('lab_test_id');
+        $availableTests = $tests->reject(fn ($test) => $requested->contains($test->id));
         $outstandingLabRequests = $visit->labRequests->filter(fn ($request) => $request->status->value !== 'completed');
         $prescriptionDrafts = $visit->prescriptions->filter(fn ($rx) => ($rx->fulfillment_mode ?? 'in_house') === 'in_house' && $rx->status->value === 'pending' && ! $rx->pharmacy_ordered_at);
     @endphp
@@ -59,7 +60,7 @@
         @endif
     </div>
 
-    @if ($editable || $visit->eyeClinicRecord || $visit->surgeryBookings->isNotEmpty())
+    @if ($visit->department?->isOphthalmology() && ($editable || $visit->eyeClinicRecord || $visit->surgeryBookings->isNotEmpty()))
         @include('consultations._eye-clinic', ['visit' => $visit, 'editable' => $editable, 'surgeons' => $surgeons])
     @endif
 
@@ -119,6 +120,7 @@
                         <div>
                             <label class="{{ $label }}">Diagnosis</label>
                             <input name="diagnosis" type="text" value="{{ old('diagnosis', $visit->diagnosis) }}" class="{{ $input }}">
+                            <p class="mt-1 text-xs text-slate-500">Enter the patient’s clinical condition here. Tests and priced services are ordered separately below.</p>
                             @error('diagnosis')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                         </div>
                         <div>
@@ -322,7 +324,114 @@
 
             {{-- Department diagnostic requests --}}
             <div class="rounded-xl border bg-white p-6 shadow-sm">
-                <h3 class="mb-4 font-semibold">Diagnostic and laboratory requests</h3>
+                <div class="mb-4">
+                    <h3 class="font-semibold text-slate-900">Investigations</h3>
+                    <p class="mt-1 text-sm text-slate-500">Keep the clinical diagnosis separate from investigation and service orders. Priced Department Services are added to the visit invoice.</p>
+                </div>
+
+                @if ($hasInHouseLaboratory)
+                    <div class="mb-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+                        Select configured tests to send them to the hospital laboratory queue. Use Department Services below to order other priced procedures and diagnostics.
+                    </div>
+                @else
+                    <div class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+                        This hospital does not have an in-house laboratory. Record an external referral below for the patient to take to another facility.
+                    </div>
+                @endif
+
+                @if ($visit->consultationServiceOrders->isNotEmpty())
+                    <div class="mb-5 overflow-hidden rounded-lg border border-slate-200">
+                        <div class="border-b bg-slate-50 px-4 py-3 text-sm font-medium text-slate-800">Department services ordered</div>
+                        <ul class="divide-y divide-slate-100">
+                            @foreach ($visit->consultationServiceOrders as $order)
+                                <li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+                                    <div>
+                                        <p class="font-medium text-slate-900">{{ $order->service_name }}</p>
+                                        <p class="mt-1 text-xs capitalize text-slate-500">{{ $order->category }} · Qty {{ $order->quantity }} · ₦{{ number_format((float) $order->unit_price * $order->quantity, 2) }}</p>
+                                    </div>
+                                    <div class="flex items-center gap-3">
+                                        <x-badge :color="$order->invoiceItem?->is_paid ? 'green' : 'amber'">{{ $order->invoiceItem?->is_paid ? 'Paid' : 'Awaiting payment' }}</x-badge>
+                                        @if ($editable && ! $order->invoiceItem?->is_paid)
+                                            <form method="POST" action="{{ route('consultations.department-service-orders.destroy', [$visit, $order]) }}">
+                                                @csrf @method('DELETE')
+                                                <button class="text-xs font-medium text-red-700 hover:underline">Remove</button>
+                                            </form>
+                                        @endif
+                                    </div>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+
+                @if ($editable && $departmentServices->isNotEmpty())
+                    <form method="POST" action="{{ route('consultations.department-service-orders.store', $visit) }}" class="mb-5 grid gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-[minmax(0,1fr)_8rem_auto] sm:items-end">
+                        @csrf
+                        <div>
+                            <label for="department_service_id" class="{{ $label }}">Order a priced service</label>
+                            <select id="department_service_id" name="department_service_id" required class="{{ $input }}">
+                                <option value="">Choose a department service</option>
+                                @foreach ($departmentServices as $service)
+                                    <option value="{{ $service->id }}" @selected(old('department_service_id') == $service->id)>{{ $service->name }} · {{ ucfirst($service->category) }} · ₦{{ number_format((float) $service->price, 2) }}</option>
+                                @endforeach
+                            </select>
+                            @error('department_service_id')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                        </div>
+                        <div>
+                            <label for="service_quantity" class="{{ $label }}">Quantity</label>
+                            <input id="service_quantity" name="quantity" type="number" min="1" max="100" value="{{ old('quantity', 1) }}" required class="{{ $input }}">
+                            @error('quantity')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                        </div>
+                        <button class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800">Add to visit</button>
+                        <p class="text-xs text-slate-500 sm:col-span-3">The selected service and quantity will be added to the visit invoice at the current catalogue price.</p>
+                    </form>
+                @elseif ($editable)
+                    <p class="mb-5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">No active Department Services are configured for this department. An administrator can add priced diagnostics and procedures to its catalogue.</p>
+                @endif
+
+                @if ($visit->externalLabRequests->isNotEmpty())
+                    <div class="mb-5 space-y-3">
+                        @foreach ($visit->externalLabRequests as $externalRequest)
+                            <article class="rounded-lg border border-amber-200 bg-amber-50/60 p-4">
+                                <div class="flex flex-wrap items-start justify-between gap-3">
+                                    <div>
+                                        <p class="font-medium text-slate-900">External laboratory referral · {{ $externalRequest->created_at->format('d M Y, g:i A') }}</p>
+                                        <p class="mt-1 text-xs text-slate-600">{{ $externalRequest->facility_name ?: 'Facility not specified' }}</p>
+                                    </div>
+                                    <a href="{{ route('consultations.external-lab-requests.print', [$visit, $externalRequest]) }}" target="_blank" rel="noopener" class="rounded-lg border border-amber-700 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100">Print referral</a>
+                                </div>
+                                <p class="mt-3 whitespace-pre-line text-sm"><strong>Requested investigations:</strong> {{ $externalRequest->investigations }}</p>
+                                @if ($externalRequest->clinical_notes)<p class="mt-2 whitespace-pre-line text-sm"><strong>Clinical notes:</strong> {{ $externalRequest->clinical_notes }}</p>@endif
+                            </article>
+                        @endforeach
+                    </div>
+                @endif
+
+                @if ($editable && ! $hasInHouseLaboratory)
+                    <form method="POST" action="{{ route('consultations.external-lab-requests.store', $visit) }}" class="mb-5 grid gap-4 rounded-lg border border-amber-200 bg-amber-50/40 p-4 sm:grid-cols-2">
+                        @csrf
+                        <h4 class="font-medium text-slate-900 sm:col-span-2">Prepare an external laboratory referral</h4>
+                        <div>
+                            <label for="external_lab_facility" class="{{ $label }}">Referral facility <span class="font-normal text-slate-500">(optional)</span></label>
+                            <input id="external_lab_facility" name="facility_name" maxlength="200" value="{{ old('facility_name') }}" placeholder="Laboratory or hospital name" class="{{ $input }}">
+                            @error('facility_name')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                        </div>
+                        <div>
+                            <label for="external_lab_investigations" class="{{ $label }}">Tests requested <span class="text-red-600">*</span></label>
+                            <textarea id="external_lab_investigations" name="investigations" required maxlength="5000" rows="3" placeholder="List each test or diagnostic investigation" class="{{ $input }}">{{ old('investigations') }}</textarea>
+                            @error('investigations')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label for="external_lab_notes" class="{{ $label }}">Clinical notes for the receiving facility <span class="font-normal text-slate-500">(optional)</span></label>
+                            <textarea id="external_lab_notes" name="clinical_notes" maxlength="5000" rows="2" class="{{ $input }}">{{ old('clinical_notes') }}</textarea>
+                            @error('clinical_notes')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                        </div>
+                        <div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-3">
+                            <p class="max-w-xl text-xs text-slate-600">This creates a printable referral for the patient. The outside facility handles the tests and payment; this will not enter the hospital laboratory queue.</p>
+                            <button class="rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800">Save external referral</button>
+                        </div>
+                    </form>
+                @endif
 
                 @if ($outstandingLabRequests->isNotEmpty())
                     <p class="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
@@ -331,30 +440,6 @@
                 @endif
 
                 @if ($visit->labRequests->isNotEmpty())
-                
-                    <!-- <ul class="mb-5 divide-y text-sm">
-                        @foreach ($visit->labRequests as $req)
-                            <li class="py-3">
-                                <div class="flex items-center justify-between">
-                                    <span class="font-medium">{{ $req->test->name }} <span class="font-normal text-slate-400">· {{ $req->test->department?->name ?? 'Unassigned' }}</span></span>
-                                    <span class="flex items-center gap-4">
-                                        <x-badge :color="$req->status->value === 'pending' ? 'amber' : 'green'">{{ $req->status->label() }}</x-badge>
-                                        @if ($editable && $req->status->value === 'pending')
-                                            <form method="POST" action="{{ route('consultations.lab-requests.destroy', [$visit, $req]) }}">
-                                                @csrf @method('DELETE')
-                                                <button class="text-xs text-red-600 hover:underline">Remove</button>
-                                            </form>
-                                        @endif
-                                    </span>
-                                </div>
-
-                                @if ($req->status->value === 'completed')
-                                    <div class="mt-2 whitespace-pre-line rounded-lg bg-slate-50 px-3 py-2">{{ $req->result }}</div>
-                                @endif
-                            </li>
-                        @endforeach
-                    </ul> -->
-
                     <ul class="mb-5 divide-y text-sm">
                         @foreach ($visit->labRequests as $req)
                             <li class="py-3">
@@ -382,18 +467,21 @@
                         @endforeach
                     </ul>
                 @else
-                    <p class="mb-4 text-sm text-slate-500">No diagnostic services requested.</p>
+                    <p class="mb-4 text-sm text-slate-500">No in-house laboratory tests have been requested.</p>
                 @endif
 
-                @if ($editable)
+                @if ($editable && $hasInHouseLaboratory && $availableTests->isNotEmpty())
                     <form method="POST" action="{{ route('consultations.lab-requests.store', $visit) }}" class="rounded-lg bg-slate-50 p-4">
                         @csrf
+                        <p class="mb-3 text-sm font-medium text-slate-800">Add investigations</p>
                         <div class="grid gap-2 sm:grid-cols-2">
-                            @foreach ($tests as $test)
-                                @continue($requested->contains($test->id))
-                                <label class="flex items-center gap-2 text-sm">
+                            @foreach ($availableTests as $test)
+                                <label class="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3 text-sm hover:border-teal-300">
                                     <input type="checkbox" name="lab_test_ids[]" value="{{ $test->id }}" class="rounded border-slate-300 text-teal-700 focus:ring-teal-600">
-                                    <span>{{ $test->department?->name ?? 'Unassigned' }} · {{ $test->name }}</span> <span class="text-slate-400">₦{{ number_format($test->price) }}</span>
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block font-medium text-slate-800">{{ $test->name }}</span>
+                                        <span class="mt-1 block text-xs text-slate-500">{{ $test->department?->name ?? 'Unassigned' }} · ₦{{ number_format((float) $test->price, 2) }}</span>
+                                    </span>
                                 </label>
                             @endforeach
                         </div>
@@ -401,6 +489,8 @@
 
                         <button class="mt-4 rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">Request selected investigations</button>
                     </form>
+                @elseif ($editable && $hasInHouseLaboratory)
+                    <p class="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">No more active tests are available to request. An administrator can add tests to the laboratory catalogue.</p>
                 @endif
             </div>
 

@@ -58,4 +58,9 @@ class Department extends Model
     {
         return $this->hasMany(Admission::class);
     }
+
+    public function isOphthalmology(): bool
+    {
+        return str_contains(strtolower($this->name), 'ophthalm');
+    }
 }

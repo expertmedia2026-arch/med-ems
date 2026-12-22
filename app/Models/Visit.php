@@ -117,6 +117,16 @@ class Visit extends Model
         return $this->hasMany(LabRequest::class);
     }
 
+    public function consultationServiceOrders(): HasMany
+    {
+        return $this->hasMany(ConsultationServiceOrder::class)->latest();
+    }
+
+    public function externalLabRequests(): HasMany
+    {
+        return $this->hasMany(ExternalLabRequest::class)->latest();
+    }
+
     public function invoice(): HasOne
     {
         return $this->hasOne(Invoice::class);

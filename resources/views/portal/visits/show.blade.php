@@ -4,7 +4,7 @@
     @php
         $vitals   = $visit->vitals;
         $invoice  = $visit->invoice;
-        $catColor = ['consultation' => 'blue', 'lab' => 'amber', 'drug' => 'green'];
+        $catColor = ['consultation' => 'blue', 'lab' => 'amber', 'drug' => 'green', 'service' => 'teal'];
         $hasDoneLabs = $visit->labRequests->contains(fn ($request) => $request->status->value === 'completed');
         $labResultsVisible = $visit->patient_lab_results_visible ?? false;
     @endphp
