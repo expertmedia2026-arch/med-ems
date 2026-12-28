@@ -4,8 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\PaystackCallbackRequest;
 use App\Http\Requests\PortalInvoicePaymentRequest;
-use App\Models\Invoice;
 use App\Models\HospitalSetting;
+use App\Models\Invoice;
 use App\Models\Payment;
 use App\Services\OnlinePaymentService;
 use App\Services\PortalInvoiceService;
@@ -62,6 +62,7 @@ class PortalInvoiceController extends Controller
                 'pending_overlap' => 'A payment for these items is already in progress. Complete it, or try again in a few minutes.',
                 'stock_unavailable' => 'The pharmacy can no longer reserve stock for one or more selected drugs. Please contact the pharmacy before paying.',
                 'gateway_disabled' => 'Online payments are currently unavailable. Please pay at the hospital billing desk.',
+                'payment_account_missing' => 'This hospital has not finished setting up online settlement. Please pay at the billing desk.',
                 default => 'We could not start the payment. Please try again in a moment.',
             };
 

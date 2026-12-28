@@ -45,12 +45,11 @@ class HospitalSettingsService
         $settings = HospitalSetting::current();
         $disk = Storage::disk('public');
         $privateDisk = Storage::disk('local');
-        $clearSecret = (bool) ($data['clear_paystack_secret_key'] ?? false);
         $useAccent = (bool) ($data['use_accent_color'] ?? false);
         $useHighlight = (bool) ($data['use_highlight_color'] ?? false);
         $hasAccentToggle = array_key_exists('use_accent_color', $data);
         $hasHighlightToggle = array_key_exists('use_highlight_color', $data);
-        unset($data['clear_paystack_secret_key'], $data['remove_logo'], $data['remove_administrator_signature']);
+        unset($data['remove_logo'], $data['remove_administrator_signature']);
         unset($data['use_accent_color'], $data['use_highlight_color']);
 
         if (filled($data['primary_color'] ?? null)) {
@@ -72,12 +71,6 @@ class HospitalSettingsService
                 : null;
         } elseif (filled($data['highlight_color'] ?? null)) {
             $data['highlight_color'] = strtolower($data['highlight_color']);
-        }
-
-        if ($clearSecret) {
-            $data['paystack_secret_key'] = null;
-        } elseif (blank($data['paystack_secret_key'] ?? null)) {
-            unset($data['paystack_secret_key']);
         }
 
         if (($removeLogo || $logo) && $settings->logo_path) {

@@ -20,6 +20,7 @@ use App\Http\Controllers\GeneralReportController;
 use App\Http\Controllers\GlobalAdmin\HospitalOnboardingController;
 use App\Http\Controllers\GlobalAdmin\PlatformAdminController;
 use App\Http\Controllers\GlobalAdmin\ProfileController as GlobalAdminProfileController;
+use App\Http\Controllers\HospitalPaymentAccountController;
 use App\Http\Controllers\HospitalWorkflowSettingsController;
 use App\Http\Controllers\InvitationAcceptController;
 use App\Http\Controllers\LabAttachmentController;
@@ -38,6 +39,7 @@ use App\Http\Controllers\PatientMediaController;
 use App\Http\Controllers\PatientPortalController;
 use App\Http\Controllers\PaystackWebhookController;
 use App\Http\Controllers\PharmacyController;
+use App\Http\Controllers\PlatformFeeController;
 use App\Http\Controllers\PortalAppointmentController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\PortalInvitationAcceptController;
@@ -69,6 +71,10 @@ Route::middleware(['auth', 'auth.session', 'active', 'global.admin'])
         Route::get('hospitals/create', [HospitalOnboardingController::class, 'create'])->name('hospitals.create');
         Route::post('hospitals', [HospitalOnboardingController::class, 'store'])->name('hospitals.store');
         Route::get('configuration', [HospitalOnboardingController::class, 'configuration'])->name('configuration');
+        Route::get('platform-fees', [PlatformFeeController::class, 'globalIndex'])->name('platform-fees.index');
+        Route::get('platform-fees/{hospital}', [PlatformFeeController::class, 'globalShow'])->whereNumber('hospital')->name('platform-fees.show');
+        Route::post('platform-fees/{hospital}/remittances', [PlatformFeeController::class, 'storeRemittance'])
+            ->whereNumber('hospital')->name('platform-fees.remittances.store');
         Route::get('profile', [GlobalAdminProfileController::class, 'edit'])->name('profile.edit');
         Route::put('profile', [GlobalAdminProfileController::class, 'update'])->name('profile.update');
         Route::put('profile/password', [GlobalAdminProfileController::class, 'updatePassword'])->name('profile.password');
@@ -195,6 +201,7 @@ Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'staff'])->grou
 
     // Admin: staff management and hospital settings
     Route::middleware('role:admin')->group(function () {
+        Route::get('platform-fees', [PlatformFeeController::class, 'hospitalIndex'])->name('platform-fees.index');
         Route::get('settings/admission-workflow', [HospitalWorkflowSettingsController::class, 'edit'])->name('settings.admission-workflow');
         Route::put('settings/admission-workflow', [HospitalWorkflowSettingsController::class, 'update'])->name('settings.admission-workflow.update');
         Route::resource('departments', DepartmentController::class)->except('show');
@@ -222,6 +229,10 @@ Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'staff'])->grou
             ->whereIn('section', ['basic', 'payments', 'branding'])->name('settings.section');
         Route::put('settings/hospital/{section}', [SettingsController::class, 'update'])
             ->whereIn('section', ['basic', 'payments', 'branding'])->name('settings.update.section');
+        Route::get('settings/payment-account', [SettingsController::class, 'paymentAccount'])->middleware('module:online_payments')->name('settings.payment-account');
+        Route::get('settings/paystack/banks', [HospitalPaymentAccountController::class, 'banks'])->middleware('module:online_payments')->name('settings.paystack.banks');
+        Route::get('settings/paystack/resolve-account', [HospitalPaymentAccountController::class, 'resolve'])->middleware('module:online_payments')->name('settings.paystack.resolve-account');
+        Route::post('settings/paystack/settlement-account', [HospitalPaymentAccountController::class, 'store'])->middleware('module:online_payments')->name('settings.paystack.settlement-account.store');
     });
 
     // Front desk: register, edit, book, check in (defined first so /patients/create isn't read as {patient})

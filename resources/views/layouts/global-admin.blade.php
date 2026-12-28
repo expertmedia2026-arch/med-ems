@@ -22,6 +22,7 @@
                 @php($navItems = [
                     ['route' => 'global-admin.dashboard', 'label' => 'Overview', 'match' => 'global-admin.dashboard'],
                     ['route' => 'global-admin.hospitals.index', 'label' => 'Workspaces', 'match' => 'global-admin.hospitals.*'],
+                    ['route' => 'global-admin.platform-fees.index', 'label' => 'Platform fees', 'match' => 'global-admin.platform-fees.*'],
                     ['route' => 'global-admin.hospitals.create', 'label' => 'Add workspace', 'match' => 'global-admin.hospitals.create'],
                     ['route' => 'global-admin.configuration', 'label' => 'Configuration', 'match' => 'global-admin.configuration'],
                 ])

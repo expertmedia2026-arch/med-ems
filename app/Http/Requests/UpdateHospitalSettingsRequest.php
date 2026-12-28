@@ -19,7 +19,6 @@ class UpdateHospitalSettingsRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $normalized = [
-            'clear_paystack_secret_key' => $this->boolean('clear_paystack_secret_key'),
             'remove_logo' => $this->boolean('remove_logo'),
             'remove_administrator_signature' => $this->boolean('remove_administrator_signature'),
         ];
@@ -65,9 +64,6 @@ class UpdateHospitalSettingsRequest extends FormRequest
             'maternity_cesarean_delivery_fee' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'maternity_other_delivery_fee' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'maternity_delivery_pack_fee' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
-            'paystack_public_key' => ['nullable', 'string', 'max:255'],
-            'paystack_secret_key' => ['nullable', 'string', 'max:1000'],
-            'clear_paystack_secret_key' => ['boolean'],
             'remove_logo' => ['boolean'],
             'remove_administrator_signature' => ['boolean'],
         ];
@@ -102,9 +98,6 @@ class UpdateHospitalSettingsRequest extends FormRequest
                 'maternity_cesarean_delivery_fee' => ['required', 'numeric', 'min:0', 'max:99999999'],
                 'maternity_other_delivery_fee' => ['required', 'numeric', 'min:0', 'max:99999999'],
                 'maternity_delivery_pack_fee' => ['required', 'numeric', 'min:0', 'max:99999999'],
-                'paystack_public_key' => ['nullable', 'string', 'max:255'],
-                'paystack_secret_key' => ['nullable', 'string', 'max:1000'],
-                'clear_paystack_secret_key' => ['boolean'],
             ],
             'branding' => [
                 'primary_color' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],

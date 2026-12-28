@@ -109,6 +109,7 @@ class BillingOperationsController extends Controller
             'pending_overlap' => 'A payment for these items is already in progress.',
             'stock_unavailable' => 'There is not enough available stock for one or more selected drug items. Contact the pharmacy.',
             'gateway_disabled' => 'Online payments are currently unavailable. Please pay at the hospital billing desk.',
+            'payment_account_missing' => 'This hospital has not finished setting up online settlement. Please pay at the billing desk.',
             default => 'We could not start the payment. Please try again.',
         });
 

@@ -221,29 +221,24 @@
                             @if ($onlinePaymentsEnabled)
                             <div class="border-t pt-5">
                                 <div class="mb-4">
-                                    <h4 class="font-semibold text-slate-900">Paystack credentials</h4>
-                                    <p class="mt-1 text-sm text-slate-500">The secret key is encrypted at rest and never shown after saving. Leave it blank to keep the saved key.</p>
+                                    <h4 class="font-semibold text-slate-900">Hospital settlement account</h4>
+                                    <p class="mt-1 text-sm text-slate-500">Online payments use the platform’s Paystack account. Link a verified hospital bank account so Paystack can settle the hospital’s share directly.</p>
                                 </div>
-                                <div class="grid gap-4 sm:grid-cols-2" x-show="gateway === 'paystack'" x-cloak>
+                                <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-4" x-show="gateway === 'paystack'" x-cloak>
                                     <div>
-                                        <label for="paystack_public_key" class="{{ $label }}">Public key</label>
-                                        <input id="paystack_public_key" name="paystack_public_key" type="text" autocomplete="off" value="{{ old('paystack_public_key', $settings->paystack_public_key) }}" placeholder="pk_live_..." class="{{ $input }}">
-                                        @error('paystack_public_key')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                                    </div>
-                                    <div>
-                                        <label for="paystack_secret_key" class="{{ $label }}">Secret key</label>
-                                        <input id="paystack_secret_key" name="paystack_secret_key" type="password" autocomplete="new-password" value="" placeholder="{{ filled($settings->paystack_secret_key) ? 'Saved securely; leave blank to keep current key' : 'sk_live_...' }}" class="{{ $input }}">
-                                        @error('paystack_secret_key')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                                        @if (filled($settings->paystack_secret_key))
-                                            <label class="mt-3 inline-flex items-center gap-2 text-sm text-red-700">
-                                                <input type="checkbox" name="clear_paystack_secret_key" value="1" class="rounded border-slate-300 text-red-600 focus:ring-red-500">
-                                                Clear saved secret key
-                                            </label>
+                                        @if ($paymentAccount)
+                                            <p class="font-semibold text-slate-900">{{ $paymentAccount->settlement_account_name }}</p>
+                                            <p class="mt-1 text-sm text-slate-600">{{ $paymentAccount->settlement_bank_name }} · ending {{ substr($paymentAccount->settlement_account_number, -4) }}</p>
+                                            <p class="mt-1 text-xs font-semibold {{ $paymentAccount->status === 'active' ? 'text-green-700' : 'text-amber-700' }}">{{ $paymentAccount->status === 'active' ? 'Bank account verified and linked to Paystack' : 'Settlement account setup needs attention' }}</p>
+                                        @else
+                                            <p class="font-semibold text-amber-800">No settlement account linked</p>
+                                            <p class="mt-1 text-sm text-slate-600">Online checkout cannot start until this is completed.</p>
                                         @endif
                                     </div>
+                                    <a href="{{ route('settings.payment-account') }}" class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800">{{ $paymentAccount ? 'Update bank details' : 'Set up bank details' }}</a>
                                 </div>
                                 <div class="mt-4 rounded-lg bg-slate-50 p-3 text-xs text-slate-600" x-show="gateway === 'manual'" x-cloak>
-                                    Online checkout will be unavailable while in-person billing is selected. Saved Paystack credentials are retained in case online payments are re-enabled.
+                                    Online checkout will be unavailable while in-person billing is selected.
                                 </div>
                             </div>
                             @endif

@@ -8,8 +8,9 @@ use App\Models\HospitalSetting;
 use App\Models\User;
 use App\Services\PaystackGateway;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -61,8 +62,10 @@ class HospitalPaymentSettingsTest extends TestCase
             ->assertSee(route('notifications.latest'), false);
     }
 
-    public function test_admin_can_save_encrypted_paystack_credentials_and_gateway_uses_them(): void
+    public function test_hospital_admin_cannot_set_paystack_keys_and_gateway_uses_platform_key(): void
     {
+        $platformSecret = 'sk_live_platform_secret_value';
+        Config::set('services.paystack.secret_key', $platformSecret);
         Http::fake([
             'https://api.paystack.co/*' => Http::response([
                 'status' => true,
@@ -80,8 +83,6 @@ class HospitalPaymentSettingsTest extends TestCase
             'role' => Role::Admin,
             'is_active' => true,
         ]);
-        $secretKey = 'sk_live_test_secret_value';
-
         $this->actingAs($admin)
             ->put(route('settings.update.section', ['section' => 'payments']), [
                 'payment_gateway' => 'paystack',
@@ -98,16 +99,16 @@ class HospitalPaymentSettingsTest extends TestCase
                 'maternity_cesarean_delivery_fee' => 0,
                 'maternity_other_delivery_fee' => 0,
                 'maternity_delivery_pack_fee' => 0,
-                'paystack_public_key' => 'pk_live_test_public_value',
-                'paystack_secret_key' => $secretKey,
+                'paystack_public_key' => 'pk_hospital_must_not_be_saved',
+                'paystack_secret_key' => 'sk_hospital_must_not_be_saved',
             ])
             ->assertRedirect(route('settings.section', ['section' => 'payments']));
 
-        $storedSecret = DB::table('hospital_settings')->value('paystack_secret_key');
-
-        $this->assertNotSame($secretKey, $storedSecret);
-        $this->assertSame($secretKey, HospitalSetting::current()->paystack_secret_key);
-        $this->get(route('settings.section', ['section' => 'payments']))->assertDontSee($secretKey);
+        $this->assertFalse(Schema::hasColumn('hospital_settings', 'paystack_secret_key'));
+        $this->assertFalse(Schema::hasColumn('hospital_settings', 'paystack_public_key'));
+        $this->get(route('settings.section', ['section' => 'payments']))
+            ->assertDontSee('Paystack credentials')
+            ->assertDontSee('pk_hospital_must_not_be_saved');
 
         $checkoutUrl = app(PaystackGateway::class)->initialize(
             email: 'patient@example.test',
@@ -117,7 +118,7 @@ class HospitalPaymentSettingsTest extends TestCase
         );
 
         $this->assertSame('https://checkout.paystack.com/test', $checkoutUrl);
-        Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer '.$secretKey));
+        Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer '.$platformSecret));
     }
 
     public function test_hospital_admin_can_configure_maternity_fees_in_web_and_api_settings(): void

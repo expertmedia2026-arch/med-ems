@@ -3,9 +3,10 @@
 namespace App\Services;
 
 use App\Enums\VisitStatus;
+use App\Models\HospitalPaymentAccount;
+use App\Models\HospitalSetting;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
-use App\Models\HospitalSetting;
 use App\Models\Patient;
 use App\Models\Payment;
 use App\Models\User;
@@ -132,6 +133,10 @@ class PortalInvoiceService
     {
         if ((HospitalSetting::current()->payment_gateway ?: 'paystack') !== 'paystack') {
             return ['status' => 'gateway_disabled', 'url' => null];
+        }
+
+        if (! HospitalPaymentAccount::query()->where('hospital_id', $invoice->hospital_id)->where('status', 'active')->exists()) {
+            return ['status' => 'payment_account_missing', 'url' => null];
         }
 
         $payments->refreshPending($invoice);
