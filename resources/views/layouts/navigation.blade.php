@@ -15,6 +15,11 @@
                     <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                         {{ __('Dashboard') }}
                     </x-nav-link>
+                    @if (Auth::user()->hasRole('admin'))
+                        <x-nav-link :href="route('platform-fees.index')" :active="request()->routeIs('platform-fees.*')">
+                            {{ __('Platform fees') }}
+                        </x-nav-link>
+                    @endif
                     @if (Auth::user()->canAccessEmergency() && in_array('emergency', $hospitalModules ?? [], true))
                         <x-nav-link :href="route('emergency.index')" :active="request()->routeIs('emergency.*')">
                             {{ __('A&E') }}
@@ -95,6 +100,11 @@
             <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
+            @if (Auth::user()->hasRole('admin'))
+                <x-responsive-nav-link :href="route('platform-fees.index')" :active="request()->routeIs('platform-fees.*')">
+                    {{ __('Platform fees') }}
+                </x-responsive-nav-link>
+            @endif
             @if (Auth::user()->canAccessEmergency() && in_array('emergency', $hospitalModules ?? [], true))
                 <x-responsive-nav-link :href="route('emergency.index')" :active="request()->routeIs('emergency.*')">
                     {{ __('A&E') }}

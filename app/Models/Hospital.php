@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Hospital extends Model
 {
@@ -14,6 +15,11 @@ class Hospital extends Model
         return ['is_active' => 'boolean'];
     }
 
+    public function isStandalonePharmacy(): bool
+    {
+        return $this->facility_type === 'standalone_pharmacy';
+    }
+
     public function users(): HasMany
     {
         return $this->hasMany(User::class);
@@ -22,6 +28,11 @@ class Hospital extends Model
     public function settings(): HasMany
     {
         return $this->hasMany(HospitalSetting::class);
+    }
+
+    public function paymentAccount(): HasOne
+    {
+        return $this->hasOne(HospitalPaymentAccount::class);
     }
 
     public function modules(): HasMany

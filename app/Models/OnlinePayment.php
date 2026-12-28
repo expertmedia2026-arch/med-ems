@@ -13,8 +13,9 @@ class OnlinePayment extends Model
     {
         return [
             'item_ids' => 'array',
-            'amount'   => 'decimal:2',
-            'paid_at'  => 'datetime',
+            'amount' => 'decimal:2',
+            'platform_fee_amount' => 'decimal:2',
+            'paid_at' => 'datetime',
         ];
     }
 

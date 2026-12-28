@@ -5,16 +5,17 @@ namespace App\Http\Controllers;
 use App\Http\Requests\DischargeAdmissionRequest;
 use App\Http\Requests\RecordAdmissionVitalsRequest;
 use App\Http\Requests\ReviewAdmissionLabResultRequest;
-use App\Http\Requests\StorePrescriptionRequest;
-use App\Http\Requests\StoreAdmissionNoteRequest;
 use App\Http\Requests\StoreAdmissionDeathRequest;
+use App\Http\Requests\StoreAdmissionNoteRequest;
+use App\Http\Requests\StorePrescriptionRequest;
 use App\Models\Admission;
 use App\Models\HospitalSetting;
 use App\Models\HospitalWorkflow;
 use App\Models\LabRequest;
-use App\Services\AdmissionService;
 use App\Services\AdmissionCareChartService;
+use App\Services\AdmissionService;
 use App\Services\HospitalDeathCertificateService;
+use App\Services\WorkflowNotificationService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -142,13 +143,21 @@ class AdmissionController extends Controller
         $result = $admissions->prescribeMedication($admission, $request->validated(), $request->user());
 
         if ($result['error']) {
-            $field = str_starts_with($result['error'], 'Allergy alert:') ? 'drug_id' : 'quantity';
+            $field = str_starts_with($result['error'], 'Allergy alert:')
+                ? (isset($request->validated()['medication_name']) ? 'medication_name' : 'drug_id')
+                : 'quantity';
 
             return back()->withInput()->withErrors([$field => $result['error']]);
         }
 
         $admission->loadMissing('patient', 'visit');
-        app(\App\Services\WorkflowNotificationService::class)->pharmacy(
+        $externalPrescription = $result['prescription'] ?? null;
+        if ($externalPrescription?->fulfillment_mode === 'external') {
+            return redirect()->route('admissions.show', $admission)
+                ->with('success', "{$externalPrescription->medication_name} added to the external prescription and inpatient history.");
+        }
+
+        app(WorkflowNotificationService::class)->pharmacy(
             $admission->visit,
             "An inpatient medication order for {$admission->patient->full_name} ({$admission->patient->hospital_number}) is ready in the pharmacy queue.",
         );

@@ -34,6 +34,10 @@
         @endif
     </div>
 
+    @if ($visit->department?->isOphthalmology() && ($visit->eyeClinicRecord || $visit->surgeryBookings->isNotEmpty()))
+        @include('consultations._eye-clinic', ['visit' => $visit, 'editable' => false, 'surgeons' => collect()])
+    @endif
+
     <div class="max-w-4xl space-y-6">
 
         {{-- Vitals --}}
@@ -86,6 +90,37 @@
                 @endif
             </dl>
         </div>
+
+        @if ($visit->consultationServiceOrders->isNotEmpty() || $visit->externalLabRequests->isNotEmpty())
+            <section class="rounded-xl border bg-white p-6 shadow-sm">
+                <h3 class="mb-4 font-semibold">Services and external referrals</h3>
+
+                @if ($visit->consultationServiceOrders->isNotEmpty())
+                    <ul class="divide-y divide-slate-100">
+                        @foreach ($visit->consultationServiceOrders as $order)
+                            <li class="flex flex-wrap items-center justify-between gap-3 py-3 text-sm first:pt-0">
+                                <div>
+                                    <p class="font-medium">{{ $order->service_name }}</p>
+                                    <p class="mt-1 text-xs capitalize text-slate-500">{{ $order->category }} · Qty {{ $order->quantity }} · ₦{{ number_format((float) $order->unit_price * $order->quantity, 2) }}</p>
+                                </div>
+                                <x-badge :color="$order->invoiceItem?->is_paid ? 'green' : 'amber'">{{ $order->invoiceItem?->is_paid ? 'Paid' : 'Awaiting payment' }}</x-badge>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+
+                @foreach ($visit->externalLabRequests as $externalRequest)
+                    <article class="mt-4 rounded-lg border border-amber-200 bg-amber-50/60 p-4 text-sm">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <p class="font-medium">External laboratory referral · {{ $externalRequest->created_at->format('d M Y, g:i A') }}</p>
+                            <span class="text-xs text-slate-600">{{ $externalRequest->facility_name ?: 'Facility not specified' }}</span>
+                        </div>
+                        <p class="mt-3 whitespace-pre-line"><strong>Investigations:</strong> {{ $externalRequest->investigations }}</p>
+                        @if ($externalRequest->clinical_notes)<p class="mt-2 whitespace-pre-line"><strong>Clinical notes:</strong> {{ $externalRequest->clinical_notes }}</p>@endif
+                    </article>
+                @endforeach
+            </section>
+        @endif
 
         {{-- Lab --}}
         <div class="rounded-xl border bg-white p-6 shadow-sm">
@@ -158,7 +193,7 @@
                             @foreach ($visit->prescriptions as $rx)
                                 <tr>
                                     <td class="py-2 pr-4 font-medium">
-                                        {{ $rx->drug->display_name }}
+                                        {{ $rx->display_name }}
                                         @if ($rx->instructions)
                                             <span class="block text-xs font-normal text-slate-400">{{ $rx->instructions }}</span>
                                         @endif
@@ -173,6 +208,10 @@
                                             <span class="block text-xs text-slate-400">{{ $rx->dispensed_at?->format('d M, g:i A') }}</span>
                                         @else
                                             <x-badge color="amber">Not dispensed</x-badge>
+                                        @endif
+                                        @if (($rx->fulfillment_mode ?? 'in_house') === 'external')
+                                            <span class="mt-1 block text-xs font-medium text-amber-700">External prescription</span>
+                                            <a href="{{ route('consultations.prescriptions.print', [$visit, $rx]) }}" target="_blank" class="mt-1 inline-block text-xs font-medium text-teal-700 hover:underline">Print prescription</a>
                                         @endif
                                         @if ($rx->requires_in_facility_administration)
                                             <span class="mt-1 block text-xs text-blue-700">Nurse: {{ $rx->administered_count }}/{{ $rx->required_administration_count }} doses given</span>

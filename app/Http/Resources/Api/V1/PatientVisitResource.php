@@ -63,7 +63,8 @@ class PatientVisitResource extends JsonResource
             ])->values()),
             'prescriptions' => $this->when($detailsVisible && $this->relationLoaded('prescriptions'), fn () => $this->prescriptions->map(fn ($prescription) => [
                 'id' => $prescription->id,
-                'drug' => $prescription->drug?->display_name,
+                'drug' => $prescription->display_name,
+                'fulfillment_mode' => $prescription->fulfillment_mode ?? 'in_house',
                 'dosage' => $prescription->dosage,
                 'frequency' => $prescription->frequency,
                 'duration' => $prescription->duration,

@@ -1,0 +1,23 @@
+<x-app-layout>
+    <x-slot name="header">Platform fees</x-slot>
+    <div class="space-y-7">
+        <div><p class="text-xs font-bold uppercase tracking-wide text-teal-700">Platform account</p><h1 class="mt-2 text-2xl font-bold tracking-tight">Platform fee balance</h1><p class="mt-1 text-sm text-slate-600">Patient-paid registration and monthly platform fees, and remittances recorded by the platform team.</p></div>
+        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-xs font-bold uppercase tracking-wide text-slate-500">Registration platform fees</p><p class="mt-2 text-2xl font-bold">₦{{ number_format($registration_fees, 2) }}</p></article>
+            <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-xs font-bold uppercase tracking-wide text-slate-500">Monthly platform fees</p><p class="mt-2 text-2xl font-bold">₦{{ number_format($monthly_fees, 2) }}</p></article>
+            <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-xs font-bold uppercase tracking-wide text-slate-500">Remitted so far</p><p class="mt-2 text-2xl font-bold text-green-700">₦{{ number_format($amount_remitted, 2) }}</p></article>
+            <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-xs font-bold uppercase tracking-wide text-slate-500">Received through Paystack</p><p class="mt-2 text-2xl font-bold text-teal-700">₦{{ number_format($platform_fees_received_online, 2) }}</p></article>
+            <article class="rounded-xl border border-amber-200 bg-amber-50 p-5 shadow-sm"><p class="text-xs font-bold uppercase tracking-wide text-amber-800">Outstanding balance</p><p class="mt-2 text-2xl font-bold text-amber-950">₦{{ number_format($outstanding_balance, 2) }}</p></article>
+        </div>
+        <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"><div class="border-b border-slate-200 px-5 py-4"><h2 class="font-bold">Patient-paid platform fees</h2><p class="mt-1 text-sm text-slate-500">Fees count toward the balance once the patient payment is recorded as paid.</p></div><div class="overflow-x-auto"><table class="min-w-[760px] text-left text-sm"><thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-5 py-3">Paid date</th><th class="px-5 py-3">Patient</th><th class="px-5 py-3">Fee type</th><th class="px-5 py-3">Invoice</th><th class="px-5 py-3">Amount</th></tr></thead><tbody class="divide-y divide-slate-100">
+            @forelse ($fee_items as $item)
+                <tr><td class="px-5 py-4">{{ $item->payment?->created_at?->format('d M Y') ?? '—' }}</td><td class="px-5 py-4">{{ $item->invoice?->patient?->full_name ?? 'Patient unavailable' }}<span class="block text-xs text-slate-500">{{ $item->invoice?->patient?->hospital_number }}</span></td><td class="px-5 py-4">{{ $item->category === 'platform_registration' ? 'Patient registration' : 'Monthly visit' }}</td><td class="px-5 py-4">{{ $item->invoice?->invoice_number ?? '—' }}</td><td class="px-5 py-4 font-semibold">₦{{ number_format((float) $item->total, 2) }}</td></tr>
+            @empty <tr><td colspan="5" class="px-5 py-10 text-center text-slate-500">No patient-paid platform fees recorded yet.</td></tr>@endforelse
+        </tbody></table></div></section>
+        <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"><div class="border-b border-slate-200 px-5 py-4"><h2 class="font-bold">Remittance history</h2><p class="mt-1 text-sm text-slate-500">The platform team updates this list when your remittances are received.</p></div><div class="overflow-x-auto"><table class="min-w-[700px] text-left text-sm"><thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-5 py-3">Date received</th><th class="px-5 py-3">Amount</th><th class="px-5 py-3">Reference</th><th class="px-5 py-3">Note</th></tr></thead><tbody class="divide-y divide-slate-100">
+            @forelse ($remittances as $remittance)
+                <tr><td class="px-5 py-4">{{ $remittance->remitted_at->format('d M Y') }}</td><td class="px-5 py-4 font-semibold text-green-700">₦{{ number_format((float) $remittance->amount, 2) }}</td><td class="px-5 py-4">{{ $remittance->reference ?: '—' }}</td><td class="max-w-sm whitespace-normal px-5 py-4">{{ $remittance->note ?: '—' }}</td></tr>
+            @empty <tr><td colspan="4" class="px-5 py-10 text-center text-slate-500">No remittances recorded yet.</td></tr>@endforelse
+        </tbody></table></div></section>
+    </div>
+</x-app-layout>

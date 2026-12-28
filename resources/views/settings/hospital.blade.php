@@ -1,16 +1,20 @@
 <x-app-layout>
-    <x-slot name="header">Hospital Settings</x-slot>
+    <x-slot name="header">{{ auth()->user()->hospital?->isStandalonePharmacy() ? 'Workspace Settings' : 'Hospital Settings' }}</x-slot>
 
     @php
         $input = 'mt-1 block w-full rounded-lg border-slate-300 shadow-sm focus:border-teal-600 focus:ring-teal-600';
         $label = 'block text-sm font-medium text-slate-700';
+        $isStandalonePharmacy = auth()->user()->hospital?->isStandalonePharmacy() === true;
+        $hasHospitalPharmacy = auth()->user()->hospital?->hasModule('pharmacy') ?? false;
         $onlinePaymentsEnabled = auth()->user()->hospital?->hasModule('online_payments') ?? false;
         $sections = [
-            'basic' => ['title' => 'Basic details', 'description' => 'Hospital name and contact details'],
-            'admission-workflow' => ['title' => 'Admission workflow', 'description' => 'Choose the inpatient charts your hospital uses'],
-            'payments' => ['title' => 'Payments', 'description' => 'Registration, maternity, A&E, and mortuary charges'.($onlinePaymentsEnabled ? ', plus patient online checkout' : '')],
-            'branding' => ['title' => 'Branding', 'description' => 'Colors, logo, and patient card signature'],
+            'basic' => ['title' => 'Basic details', 'description' => $isStandalonePharmacy ? 'Pharmacy name and contact details' : 'Hospital name and contact details'],
         ];
+        if (! $isStandalonePharmacy) {
+            $sections['admission-workflow'] = ['title' => 'Admission workflow', 'description' => 'Choose the inpatient charts your hospital uses'];
+            $sections['payments'] = ['title' => 'Payments', 'description' => 'Registration, maternity, A&E, and mortuary charges'.($onlinePaymentsEnabled ? ', plus patient online checkout' : '')];
+        }
+        $sections['branding'] = ['title' => 'Branding', 'description' => $isStandalonePharmacy ? 'Colors and pharmacy logo' : 'Colors, logo, and patient card signature'];
         $settingsRoute = fn ($target) => match ($target) {
             'basic' => route('settings.edit'),
             'admission-workflow' => route('settings.admission-workflow'),
@@ -35,12 +39,12 @@
         @endif
 
         <div class="mb-6">
-            <h2 class="text-xl font-semibold text-slate-900">Configure your hospital</h2>
-            <p class="mt-1 text-sm text-slate-600">Manage hospital information, admission charts, payment options, and branding.</p>
+            <h2 class="text-xl font-semibold text-slate-900">Configure your {{ $isStandalonePharmacy ? 'pharmacy' : 'hospital' }}</h2>
+            <p class="mt-1 text-sm text-slate-600">{{ $isStandalonePharmacy ? 'Manage pharmacy information and branding.' : 'Manage hospital information, admission charts, payment options, and branding.' }}</p>
         </div>
 
         <div class="grid gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
-            <nav aria-label="Hospital settings sections" class="h-fit rounded-xl border bg-white p-2 shadow-sm">
+            <nav aria-label="Workspace settings sections" class="h-fit rounded-xl border bg-white p-2 shadow-sm">
                 @foreach ($sections as $key => $item)
                     <a href="{{ $settingsRoute($key) }}" @if ($section === $key) aria-current="page" @endif
                        class="mb-1 block rounded-lg px-4 py-3 last:mb-0 {{ $section === $key ? 'bg-teal-50 text-teal-900 ring-1 ring-teal-200' : 'text-slate-700 hover:bg-slate-50' }}">
@@ -56,18 +60,31 @@
                     <p class="mt-1 text-sm text-slate-500">{{ $sections[$section]['description'] }}</p>
                 </div>
 
-                <form method="POST" action="{{ $saveRoute }}" enctype="multipart/form-data" class="p-5 sm:p-6" x-data="{ gateway: @js(old('payment_gateway', $settings->payment_gateway ?: 'paystack')) }">
+                <form method="POST" action="{{ $saveRoute }}" enctype="multipart/form-data" class="p-5 sm:p-6">
                     @csrf
                     @method('PUT')
 
                     @if ($section === 'basic')
-                        <p class="mb-5 text-sm text-slate-600">These details appear on receipts, patient cards, and throughout the hospital portal.</p>
+                        <p class="mb-5 text-sm text-slate-600">These details appear on receipts and throughout the {{ $isStandalonePharmacy ? 'pharmacy workspace' : 'hospital portal' }}.</p>
                         <div class="grid gap-5 sm:grid-cols-2">
                             <div class="sm:col-span-2">
-                                <label for="name" class="{{ $label }}">Hospital name <span class="text-red-600">*</span></label>
+                                <label for="name" class="{{ $label }}">{{ $isStandalonePharmacy ? 'Pharmacy' : 'Hospital' }} name <span class="text-red-600">*</span></label>
                                 <input id="name" name="name" type="text" value="{{ old('name', $settings->name) }}" required maxlength="150" class="{{ $input }}">
                                 @error('name')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                             </div>
+                            @unless ($isStandalonePharmacy)
+                                <div class="sm:col-span-2 rounded-lg border border-teal-100 bg-teal-50 p-4">
+                                    <label for="prescription_fulfillment_mode" class="{{ $label }}">Prescription handling</label>
+                                    <select id="prescription_fulfillment_mode" name="prescription_fulfillment_mode" required class="{{ $input }}">
+                                        @if ($hasHospitalPharmacy)
+                                            <option value="in_house" @selected(old('prescription_fulfillment_mode', $settings->prescription_fulfillment_mode ?? 'in_house') === 'in_house')>Hospital pharmacy</option>
+                                        @endif
+                                        <option value="external" @selected(old('prescription_fulfillment_mode', $settings->prescription_fulfillment_mode ?? 'in_house') === 'external')>External pharmacy</option>
+                                    </select>
+                                    <p class="mt-1 text-xs text-slate-600">{{ $hasHospitalPharmacy ? 'External prescriptions are recorded in the consultation and can be printed for the patient to take to any pharmacy. They do not use hospital stock or add drug charges to the hospital invoice.' : 'This hospital has no pharmacy module, so prescriptions will be printed for patients to take to an external pharmacy.' }}</p>
+                                    @error('prescription_fulfillment_mode')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                                </div>
+                            @endunless
                             <div class="sm:col-span-2">
                                 <label for="address" class="{{ $label }}">Address</label>
                                 <textarea id="address" name="address" rows="3" maxlength="500" class="{{ $input }}">{{ old('address', $settings->address) }}</textarea>
@@ -115,15 +132,7 @@
                             @if ($onlinePaymentsEnabled)
                                 <div class="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
                                     <p class="font-semibold">Patient online checkout</p>
-                                    <p class="mt-1">Patients can pay invoices in the portal using Paystack. You can choose in-person billing to keep online checkout off while continuing to record payments at the billing desk.</p>
-                                </div>
-                                <div>
-                                    <label for="payment_gateway" class="{{ $label }}">Payment option <span class="text-red-600">*</span></label>
-                                    <select id="payment_gateway" name="payment_gateway" required x-model="gateway" class="{{ $input }}">
-                                        <option value="paystack" @selected(old('payment_gateway', $settings->payment_gateway ?: 'paystack') === 'paystack')>Paystack online payments</option>
-                                        <option value="manual" @selected(old('payment_gateway', $settings->payment_gateway ?: 'paystack') === 'manual')>In-person billing only</option>
-                                    </select>
-                                    @error('payment_gateway')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                                    <p class="mt-1">Patients can pay invoices online when the platform has enabled Online Payments and this hospital has linked its settlement account. Staff can continue to record in-person payments at any time.</p>
                                 </div>
                             @else
                                 <div class="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
@@ -204,29 +213,21 @@
                             @if ($onlinePaymentsEnabled)
                             <div class="border-t pt-5">
                                 <div class="mb-4">
-                                    <h4 class="font-semibold text-slate-900">Paystack credentials</h4>
-                                    <p class="mt-1 text-sm text-slate-500">The secret key is encrypted at rest and never shown after saving. Leave it blank to keep the saved key.</p>
+                                    <h4 class="font-semibold text-slate-900">Hospital settlement account</h4>
+                                    <p class="mt-1 text-sm text-slate-500">Online payments use the platform’s Paystack account. Link a verified hospital bank account so Paystack can settle the hospital’s share directly.</p>
                                 </div>
-                                <div class="grid gap-4 sm:grid-cols-2" x-show="gateway === 'paystack'" x-cloak>
+                                <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-4">
                                     <div>
-                                        <label for="paystack_public_key" class="{{ $label }}">Public key</label>
-                                        <input id="paystack_public_key" name="paystack_public_key" type="text" autocomplete="off" value="{{ old('paystack_public_key', $settings->paystack_public_key) }}" placeholder="pk_live_..." class="{{ $input }}">
-                                        @error('paystack_public_key')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                                    </div>
-                                    <div>
-                                        <label for="paystack_secret_key" class="{{ $label }}">Secret key</label>
-                                        <input id="paystack_secret_key" name="paystack_secret_key" type="password" autocomplete="new-password" value="" placeholder="{{ filled($settings->paystack_secret_key) ? 'Saved securely; leave blank to keep current key' : 'sk_live_...' }}" class="{{ $input }}">
-                                        @error('paystack_secret_key')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
-                                        @if (filled($settings->paystack_secret_key))
-                                            <label class="mt-3 inline-flex items-center gap-2 text-sm text-red-700">
-                                                <input type="checkbox" name="clear_paystack_secret_key" value="1" class="rounded border-slate-300 text-red-600 focus:ring-red-500">
-                                                Clear saved secret key
-                                            </label>
+                                        @if ($paymentAccount)
+                                            <p class="font-semibold text-slate-900">{{ $paymentAccount->settlement_account_name }}</p>
+                                            <p class="mt-1 text-sm text-slate-600">{{ $paymentAccount->settlement_bank_name }} · ending {{ substr($paymentAccount->settlement_account_number, -4) }}</p>
+                                            <p class="mt-1 text-xs font-semibold {{ $paymentAccount->status === 'active' ? 'text-green-700' : 'text-amber-700' }}">{{ $paymentAccount->status === 'active' ? 'Bank account verified and linked to Paystack' : 'Settlement account setup needs attention' }}</p>
+                                        @else
+                                            <p class="font-semibold text-amber-800">No settlement account linked</p>
+                                            <p class="mt-1 text-sm text-slate-600">Online checkout cannot start until this is completed.</p>
                                         @endif
                                     </div>
-                                </div>
-                                <div class="mt-4 rounded-lg bg-slate-50 p-3 text-xs text-slate-600" x-show="gateway === 'manual'" x-cloak>
-                                    Online checkout will be unavailable while in-person billing is selected. Saved Paystack credentials are retained in case online payments are re-enabled.
+                                    <a href="{{ route('settings.payment-account') }}" class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800">{{ $paymentAccount ? 'Update bank details' : 'Set up bank details' }}</a>
                                 </div>
                             </div>
                             @endif
@@ -265,7 +266,7 @@
 
                         <div class="mt-6 grid gap-5 border-t pt-6 sm:grid-cols-2">
                             <div>
-                                <label for="logo" class="{{ $label }}">Hospital logo</label>
+                                <label for="logo" class="{{ $label }}">{{ $isStandalonePharmacy ? 'Pharmacy' : 'Hospital' }} logo</label>
                                 @if ($settings->logo_url)
                                     <div class="mt-3 flex items-center gap-4">
                                         <img src="{{ $settings->logo_url }}" alt="Current hospital logo" class="h-16 max-w-[10rem] rounded border bg-white object-contain p-1">
@@ -276,6 +277,7 @@
                                 <p class="mt-1 text-xs text-slate-500">PNG, JPG, or WebP up to 2 MB.</p>
                                 @error('logo')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                             </div>
+                            @unless ($isStandalonePharmacy)
                             <div>
                                 <label for="administrator_signature" class="{{ $label }}">Authorized signature for patient cards</label>
                                 @if ($settings->administrator_signature_path)
@@ -288,6 +290,7 @@
                                 <p class="mt-1 text-xs text-slate-500">PNG, JPG, or WebP up to 2 MB. Stored privately and shown on printed patient cards.</p>
                                 @error('administrator_signature')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
                             </div>
+                            @endunless
                         </div>
                     @endif
 

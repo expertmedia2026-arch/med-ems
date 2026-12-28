@@ -6,6 +6,7 @@ use App\Http\Requests\UpdateHospitalSettingsRequest;
 use App\Services\HospitalSettingsService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 /**
  * Renders current hospital settings and delegates validated updates to HospitalSettingsService.
@@ -20,8 +21,23 @@ class SettingsController extends Controller
         $section = $request->route('section') ?: 'basic';
 
         abort_unless(in_array($section, ['basic', 'payments', 'branding'], true), 404);
+        abort_if($section === 'payments' && $request->user()?->hospital?->isStandalonePharmacy(), 404);
 
-        return view('settings.hospital', ['settings' => $settings->current(), 'section' => $section]);
+        return view('settings.hospital', [
+            'settings' => $settings->current(),
+            'section' => $section,
+            'paymentAccount' => $request->user()?->hospital?->paymentAccount()->first(),
+        ]);
+    }
+
+    public function paymentAccount(Request $request, HospitalSettingsService $settings): View
+    {
+        abort_if($request->user()?->hospital?->isStandalonePharmacy(), 404);
+
+        return view('settings.payment-account', [
+            'settings' => $settings->current(),
+            'paymentAccount' => $request->user()?->hospital?->paymentAccount()->first(),
+        ]);
     }
 
     /**

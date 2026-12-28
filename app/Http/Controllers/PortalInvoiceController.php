@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Http\Requests\PaystackCallbackRequest;
 use App\Http\Requests\PortalInvoicePaymentRequest;
 use App\Models\Invoice;
-use App\Models\HospitalSetting;
 use App\Models\Payment;
 use App\Services\OnlinePaymentService;
 use App\Services\PortalInvoiceService;
@@ -25,7 +24,8 @@ class PortalInvoiceController extends Controller
         $data = $invoices->indexData($patient);
 
         return view('portal.invoices.index', $data + [
-            'onlinePaymentsEnabled' => $request->user()->hospital?->hasModule('online_payments') ?? false,
+            'onlinePaymentsEnabled' => ($request->user()->hospital?->hasModule('online_payments') ?? false)
+                && ($request->user()->hospital?->paymentAccount()->where('status', 'active')->exists() ?? false),
         ]);
     }
 
@@ -39,8 +39,9 @@ class PortalInvoiceController extends Controller
 
         return view('portal.invoices.show', [
             'invoice' => $invoice,
-            'paymentGateway' => auth()->user()->hospital?->hasModule('online_payments')
-                ? (HospitalSetting::current()->payment_gateway ?: 'paystack')
+            'paymentGateway' => ($request->user()->hospital?->hasModule('online_payments') ?? false)
+                && ($request->user()->hospital?->paymentAccount()->where('status', 'active')->exists() ?? false)
+                ? 'paystack'
                 : null,
         ] + $data);
     }
@@ -61,7 +62,7 @@ class PortalInvoiceController extends Controller
                 'invalid_items' => 'Some selected items cannot be paid online (already paid, or not ready yet). Please try again.',
                 'pending_overlap' => 'A payment for these items is already in progress. Complete it, or try again in a few minutes.',
                 'stock_unavailable' => 'The pharmacy can no longer reserve stock for one or more selected drugs. Please contact the pharmacy before paying.',
-                'gateway_disabled' => 'Online payments are currently unavailable. Please pay at the hospital billing desk.',
+                'payment_account_missing' => 'This hospital has not finished setting up online settlement. Please pay at the billing desk.',
                 default => 'We could not start the payment. Please try again in a moment.',
             };
 

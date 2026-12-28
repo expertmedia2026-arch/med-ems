@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\ClinicalController;
 use App\Http\Controllers\Api\V1\CsvTransferController;
 use App\Http\Controllers\Api\V1\DashboardApiController;
 use App\Http\Controllers\Api\V1\EmergencyController;
+use App\Http\Controllers\Api\V1\GeneralReportController;
 use App\Http\Controllers\Api\V1\GlobalAdminApiController;
 use App\Http\Controllers\Api\V1\LabOperationsController;
 use App\Http\Controllers\Api\V1\MaternityController;
@@ -19,13 +20,14 @@ use App\Http\Controllers\Api\V1\PatientController;
 use App\Http\Controllers\Api\V1\PharmacyOperationsController;
 use App\Http\Controllers\Api\V1\ReferenceDataController;
 use App\Http\Controllers\Api\V1\StaffRosterController;
+use App\Http\Controllers\Api\V1\StandalonePharmacySaleController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->name('api.v1.')->group(function () {
     // Public identity endpoints: login, password reset, and staff/patient invitation acceptance.
     Route::post('auth/login', [AuthController::class, 'store'])->middleware('throttle:api-login')->name('auth.login');
     Route::post('auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:api-login')->name('auth.forgot-password');
-    Route::post('auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:api-login')->name('auth.reset-password');
+    Route::post('auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:api-password-reset')->name('auth.reset-password');
     Route::post('auth/staff-invitations/{token}/accept', [AuthController::class, 'acceptStaffInvitation'])->name('auth.staff-invitations.accept');
     Route::post('auth/patient-invitations/{token}/accept', [AuthController::class, 'acceptPatientInvitation'])->name('auth.patient-invitations.accept');
 
@@ -325,6 +327,18 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::put('drugs/{drug}', [PharmacyOperationsController::class, 'updateDrug'])->whereNumber('drug')->name('drugs.update');
             Route::patch('drugs/{drug}/toggle', [PharmacyOperationsController::class, 'toggleDrug'])->whereNumber('drug')->name('drugs.toggle');
         });
+
+        Route::middleware(['role:admin,pharmacist,chief_pharmacist,cashier', 'module:pharmacy', 'standalone.pharmacy'])
+            ->prefix('standalone-pharmacy')->name('standalone-pharmacy.')->group(function () {
+                Route::get('sales', [StandalonePharmacySaleController::class, 'index'])->name('sales.index');
+                Route::get('products', [StandalonePharmacySaleController::class, 'products'])->name('products.index');
+                Route::post('sales', [StandalonePharmacySaleController::class, 'store'])->name('sales.store');
+                Route::get('sales/{sale}', [StandalonePharmacySaleController::class, 'show'])->whereNumber('sale')->name('sales.show');
+            });
+
+        Route::get('reports/general', GeneralReportController::class)
+            ->middleware(['role:admin,chief_accountant', 'module:finance_reports'])
+            ->name('reports.general');
 
         // Reception and admin invoice browsing, payment collection, and receipts.
         Route::middleware('role:admin,accountant,receptionist')->prefix('billing')->name('billing.')->group(function () {

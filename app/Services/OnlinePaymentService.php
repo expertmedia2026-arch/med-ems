@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\HospitalPaymentAccount;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\OnlinePayment;
@@ -58,12 +59,23 @@ class OnlinePaymentService
     public function start(Invoice $invoice, Collection $items, User $user): string
     {
         $amount = round((float) $items->sum('total'), 2);
+        $platformFee = round((float) $items->whereIn('category', ['platform_registration', 'monthly_platform'])->sum('total'), 2);
+        $paymentAccount = HospitalPaymentAccount::query()
+            ->where('hospital_id', $invoice->hospital_id)
+            ->where('status', 'active')
+            ->first();
+
+        if (! $paymentAccount || blank($paymentAccount->paystack_subaccount_code)) {
+            throw new \RuntimeException('This hospital has not linked a verified Paystack settlement account.');
+        }
 
         $attempt = OnlinePayment::create([
             'patient_id' => $invoice->patient_id,
             'invoice_id' => $invoice->id,
             'reference' => 'HMS'.now()->format('ymdHis').strtoupper(Str::random(6)),
             'amount' => $amount,
+            'platform_fee_amount' => $platformFee,
+            'subaccount_code' => $paymentAccount->paystack_subaccount_code,
             'item_ids' => $items->pluck('id')->map(fn ($id) => (int) $id)->all(),
         ]);
 
@@ -74,6 +86,8 @@ class OnlinePaymentService
                 reference: $attempt->reference,
                 callbackUrl: route('portal.payments.callback'),
                 metadata: ['online_payment_id' => $attempt->id, 'invoice' => $invoice->invoice_number],
+                subaccountCode: $paymentAccount->paystack_subaccount_code,
+                transactionChargeKobo: (int) round($platformFee * 100),
             );
         } catch (\Throwable $e) {
             $attempt->update(['status' => 'failed', 'note' => 'Could not reach the payment gateway.']);
@@ -120,7 +134,7 @@ class OnlinePaymentService
         // Paid, but is it the amount we asked for?
         $expected = (int) round((float) $attempt->amount * 100);
 
-        if ($result['amount_kobo'] !== $expected || $result['currency'] !== 'NGN') {
+        if ($result['requested_amount_kobo'] !== $expected || $result['currency'] !== 'NGN') {
             $attempt->update([
                 'status' => 'review',
                 'paid_at' => now(),

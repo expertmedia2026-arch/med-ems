@@ -84,7 +84,8 @@ class VisitResource extends JsonResource
             ])->values()),
             'prescriptions' => $this->whenLoaded('prescriptions', fn () => $this->prescriptions->map(fn ($item) => [
                 'id' => $item->id,
-                'drug' => $item->drug?->display_name,
+                'drug' => $item->display_name,
+                'fulfillment_mode' => $item->fulfillment_mode ?? 'in_house',
                 'dosage' => $item->dosage,
                 'frequency' => $item->frequency,
                 'duration' => $item->duration,

@@ -138,7 +138,8 @@ class ClinicalController extends Controller
         return [
             'prescription' => [
                 'id' => $prescription->id,
-                'drug' => $prescription->drug->display_name,
+                'drug' => $prescription->display_name,
+                'fulfillment_mode' => $prescription->fulfillment_mode ?? 'in_house',
                 'dosage' => $prescription->dosage,
                 'frequency' => $prescription->frequency,
                 'duration' => $prescription->duration,

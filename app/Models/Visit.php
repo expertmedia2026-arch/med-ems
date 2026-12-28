@@ -87,6 +87,16 @@ class Visit extends Model
         return $this->hasMany(Prescription::class);
     }
 
+    public function eyeClinicRecord(): HasOne
+    {
+        return $this->hasOne(EyeClinicRecord::class);
+    }
+
+    public function surgeryBookings(): HasMany
+    {
+        return $this->hasMany(SurgeryBooking::class);
+    }
+
     public function emergencyMedicationUses(): HasMany
     {
         return $this->hasMany(EmergencyMedicationUse::class);
@@ -105,6 +115,16 @@ class Visit extends Model
     public function labRequests(): HasMany
     {
         return $this->hasMany(LabRequest::class);
+    }
+
+    public function consultationServiceOrders(): HasMany
+    {
+        return $this->hasMany(ConsultationServiceOrder::class)->latest();
+    }
+
+    public function externalLabRequests(): HasMany
+    {
+        return $this->hasMany(ExternalLabRequest::class)->latest();
     }
 
     public function invoice(): HasOne

@@ -3,7 +3,7 @@
 
     @php
         $balance  = round($invoice->balance, 2);
-        $catColor = ['registration' => 'blue', 'consultation' => 'blue', 'lab' => 'amber', 'drug' => 'green'];
+        $catColor = ['registration' => 'blue', 'consultation' => 'blue', 'lab' => 'amber', 'drug' => 'green', 'service' => 'teal'];
     @endphp
 
     <a href="{{ route('portal.invoices.index') }}" class="mb-4 inline-block text-sm text-teal-700 hover:underline">← Back to invoices</a>

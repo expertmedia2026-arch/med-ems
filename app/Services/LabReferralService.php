@@ -2,13 +2,13 @@
 
 namespace App\Services;
 
-use App\Enums\VisitStatus;
 use App\Enums\Role;
+use App\Enums\VisitStatus;
 use App\Models\HospitalSetting;
 use App\Models\LabTest;
 use App\Models\Patient;
-use App\Models\Visit;
 use App\Models\User;
+use App\Models\Visit;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -113,6 +113,7 @@ class LabReferralService
             $visit = $patient->visits()->create([
                 'type' => 'lab_only',
                 'status' => VisitStatus::LabOnly,
+                'checked_in_at' => now(),
                 'complaint' => $data['complaint'] ?? null,
                 'referred_from' => $data['referred_from'] ?? null,
                 'referred_by' => $data['referred_by'] ?? null,

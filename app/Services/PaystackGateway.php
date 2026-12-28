@@ -2,18 +2,11 @@
 
 namespace App\Services;
 
-use App\Models\HospitalSetting;
-use App\Support\HospitalContext;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
-/**
- * Makes authenticated Paystack API requests using hospital-specific credentials.
- *
- * Credentials are read from the current hospital settings when a hospital context
- * is available, with environment configuration as a fallback.
- */
+/** Makes authenticated Paystack API requests using the platform account. */
 class PaystackGateway
 {
     /**
@@ -27,18 +20,37 @@ class PaystackGateway
      * @param  string  $reference  Unique local payment reference.
      * @param  string  $callbackUrl  URL Paystack should return the payer to.
      * @param  array<string, mixed>  $metadata  Optional transaction metadata.
+     * @param  string|null  $subaccountCode  Hospital subaccount that receives the hospital share.
+     * @param  int|null  $transactionChargeKobo  Fixed platform share in kobo.
      * @return string Hosted Paystack authorization URL.
      */
-    public function initialize(string $email, int $amountKobo, string $reference, string $callbackUrl, array $metadata = []): string
-    {
-        $response = $this->http()->post('/transaction/initialize', [
+    public function initialize(
+        string $email,
+        int $amountKobo,
+        string $reference,
+        string $callbackUrl,
+        array $metadata = [],
+        ?string $subaccountCode = null,
+        ?int $transactionChargeKobo = null,
+    ): string {
+        $payload = [
             'email' => $email,
             'amount' => $amountKobo,
             'currency' => 'NGN',
             'reference' => $reference,
             'callback_url' => $callbackUrl,
             'metadata' => $metadata,
-        ]);
+        ];
+
+        if (filled($subaccountCode)) {
+            $payload['subaccount'] = $subaccountCode;
+        }
+
+        if ($transactionChargeKobo !== null && $transactionChargeKobo > 0) {
+            $payload['transaction_charge'] = $transactionChargeKobo;
+        }
+
+        $response = $this->http()->post('/transaction/initialize', $payload);
 
         if (! $response->successful() || ! $response->json('status')) {
             throw new RuntimeException('Paystack initialize failed: '.$response->body());
@@ -47,11 +59,83 @@ class PaystackGateway
         return $response->json('data.authorization_url');
     }
 
+    /** @return array<int, array{name: string, code: string}> */
+    public function banks(): array
+    {
+        $response = $this->http()->get('/bank', ['country' => 'nigeria', 'perPage' => 100]);
+
+        if (! $response->successful() || ! $response->json('status')) {
+            throw new RuntimeException('Paystack could not load bank details.');
+        }
+
+        return collect($response->json('data', []))
+            ->filter(fn (array $bank): bool => ($bank['active'] ?? false) && filled($bank['code'] ?? null))
+            ->map(fn (array $bank): array => [
+                'name' => (string) $bank['name'],
+                'code' => (string) $bank['code'],
+            ])
+            ->sortBy('name')
+            ->values()
+            ->all();
+    }
+
+    /** @return array{account_name: string, account_number: string} */
+    public function resolveAccountNumber(string $accountNumber, string $bankCode): array
+    {
+        $response = $this->http()->get('/bank/resolve', [
+            'account_number' => $accountNumber,
+            'bank_code' => $bankCode,
+        ]);
+
+        if (! $response->successful() || ! $response->json('status')) {
+            throw new RuntimeException('Paystack could not verify that bank account. Check the bank and account number.');
+        }
+
+        return [
+            'account_name' => (string) $response->json('data.account_name'),
+            'account_number' => (string) $response->json('data.account_number'),
+        ];
+    }
+
+    /** @param array<string, mixed> $details
+     * @return array{subaccount_code: string, is_verified: bool}
+     */
+    public function createSubaccount(array $details): array
+    {
+        $response = $this->http()->post('/subaccount', $details);
+
+        if (! $response->successful() || ! $response->json('status') || blank($response->json('data.subaccount_code'))) {
+            throw new RuntimeException('Paystack could not create the hospital settlement account.');
+        }
+
+        return [
+            'subaccount_code' => (string) $response->json('data.subaccount_code'),
+            'is_verified' => (bool) $response->json('data.is_verified'),
+        ];
+    }
+
+    /** @param array<string, mixed> $details
+     * @return array{subaccount_code: string, is_verified: bool}
+     */
+    public function updateSubaccount(string $subaccountCode, array $details): array
+    {
+        $response = $this->http()->put('/subaccount/'.urlencode($subaccountCode), $details);
+
+        if (! $response->successful() || ! $response->json('status') || blank($response->json('data.subaccount_code'))) {
+            throw new RuntimeException('Paystack could not update the hospital settlement account.');
+        }
+
+        return [
+            'subaccount_code' => (string) $response->json('data.subaccount_code'),
+            'is_verified' => (bool) $response->json('data.is_verified'),
+        ];
+    }
+
     /**
      * Verify a payment reference with Paystack and normalize the response fields.
      *
      * @param  string  $reference  Reference previously submitted to Paystack.
-     * @return array{status: string, amount_kobo: int, currency: string, reference: string} Verified gateway status and payment details.
+     * @return array{status: string, amount_kobo: int, requested_amount_kobo: int, currency: string, reference: string} Verified gateway status and payment details.
      *
      * @throws RuntimeException When Paystack rejects the request or returns an unsuccessful response.
      */
@@ -68,6 +152,7 @@ class PaystackGateway
         return [
             'status' => $data['status'] ?? 'unknown',
             'amount_kobo' => (int) ($data['amount'] ?? 0),
+            'requested_amount_kobo' => (int) ($data['requested_amount'] ?? $data['amount'] ?? 0),
             'currency' => $data['currency'] ?? '',
             'reference' => $data['reference'] ?? $reference,
         ];
@@ -106,7 +191,7 @@ class PaystackGateway
         $secret = $this->secretKey();
 
         if (blank($secret)) {
-            throw new RuntimeException('Paystack secret key is not configured in Hospital Settings or the environment.');
+            throw new RuntimeException('The platform Paystack secret key is not configured.');
         }
 
         return Http::baseUrl(config('services.paystack.base_url'))
@@ -116,37 +201,12 @@ class PaystackGateway
     }
 
     /**
-     * Return the current hospital's public key, falling back to environment config.
-     *
-     * @return string|null Public Paystack key, if configured.
-     */
-    public function publicKey(): ?string
-    {
-        return $this->currentHospitalSetting()?->paystack_public_key ?: config('services.paystack.public_key');
-    }
-
-    /**
-     * Resolve the secret key for the current hospital, with environment fallback.
+     * Resolve the platform Paystack secret key.
      *
      * @return string|null Secret Paystack key, if configured.
      */
     private function secretKey(): ?string
     {
-        return $this->currentHospitalSetting()?->paystack_secret_key ?: config('services.paystack.secret_key');
-    }
-
-    /**
-     * Load the current hospital's payment settings when a hospital can be identified.
-     *
-     * The hospital ID comes from the explicit hospital context or the authenticated
-     * user's hospital; without either, no hospital setting is queried.
-     *
-     * @return HospitalSetting|null Current hospital settings, or null without a hospital context.
-     */
-    private function currentHospitalSetting(): ?HospitalSetting
-    {
-        $hospitalId = app(HospitalContext::class)->id() ?? auth()->user()?->hospital_id;
-
-        return $hospitalId ? HospitalSetting::current() : null;
+        return config('services.paystack.secret_key');
     }
 }

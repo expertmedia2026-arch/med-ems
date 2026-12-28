@@ -11,7 +11,7 @@ class HospitalSetting extends Model
 {
     protected $guarded = [];
 
-    /** Keep configured fees as decimal strings and decrypt the payment secret transparently. */
+    /** Keep configured hospital fees as decimal strings. */
     protected function casts(): array
     {
         return [
@@ -28,7 +28,6 @@ class HospitalSetting extends Model
             'maternity_cesarean_delivery_fee' => 'decimal:2',
             'maternity_other_delivery_fee' => 'decimal:2',
             'maternity_delivery_pack_fee' => 'decimal:2',
-            'paystack_secret_key' => 'encrypted',
         ];
     }
 

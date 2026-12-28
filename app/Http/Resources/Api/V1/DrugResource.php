@@ -22,6 +22,13 @@ class DrugResource extends JsonResource
             'available_quantity' => $this->available_quantity,
             'reorder_level' => $this->reorder_level,
             'is_active' => (bool) $this->is_active,
+            'stock_batches' => $this->whenLoaded('stockBatches', fn () => $this->stockBatches->map(fn ($batch): array => [
+                'id' => $batch->id,
+                'batch_number' => $batch->batch_number,
+                'quantity_remaining' => $batch->quantity_remaining,
+                'expiry_date' => $batch->expiry_date->toDateString(),
+                'is_expired' => $batch->expiry_date->isBefore(today()),
+            ])->values()),
         ];
     }
 }

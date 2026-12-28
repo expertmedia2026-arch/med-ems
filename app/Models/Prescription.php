@@ -3,10 +3,11 @@
 namespace App\Models;
 
 use App\Enums\WorkStatus;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 class Prescription extends Model
@@ -16,7 +17,7 @@ class Prescription extends Model
     protected function casts(): array
     {
         return [
-            'status'       => WorkStatus::class,
+            'status' => WorkStatus::class,
             'dispensed_at' => 'datetime',
             'pharmacy_ordered_at' => 'datetime',
             'dispensable_quantity' => 'integer',
@@ -36,6 +37,11 @@ class Prescription extends Model
         return $this->belongsTo(Drug::class);
     }
 
+    protected function displayName(): Attribute
+    {
+        return Attribute::get(fn () => $this->medication_name ?: $this->drug?->display_name ?: $this->drug?->name ?: 'Medication');
+    }
+
     public function prescriber(): BelongsTo
     {
         return $this->belongsTo(User::class, 'prescribed_by');
@@ -45,6 +51,7 @@ class Prescription extends Model
     {
         return $this->belongsTo(User::class, 'dispensed_by');
     }
+
     public function scopePending($query)
     {
         return $query->where('status', WorkStatus::Pending->value);
@@ -65,7 +72,7 @@ class Prescription extends Model
         return $this->hasOne(PrescriptionStockReservation::class);
     }
 
-    public function administrations(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function administrations(): HasMany
     {
         return $this->hasMany(MedicationAdministration::class);
     }
@@ -86,5 +93,4 @@ class Prescription extends Model
     {
         return Attribute::get(fn () => (bool) $this->invoiceItem?->is_paid);
     }
-    
 }

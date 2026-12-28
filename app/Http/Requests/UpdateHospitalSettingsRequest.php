@@ -10,6 +10,8 @@ class UpdateHospitalSettingsRequest extends FormRequest
     /** The settings routes provide role authorization; validation is shared by web and API. */
     public function authorize(): bool
     {
+        abort_if($this->route('section') === 'payments' && $this->user()?->hospital?->isStandalonePharmacy(), 404);
+
         return true;
     }
 
@@ -17,7 +19,6 @@ class UpdateHospitalSettingsRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $normalized = [
-            'clear_paystack_secret_key' => $this->boolean('clear_paystack_secret_key'),
             'remove_logo' => $this->boolean('remove_logo'),
             'remove_administrator_signature' => $this->boolean('remove_administrator_signature'),
         ];
@@ -37,8 +38,12 @@ class UpdateHospitalSettingsRequest extends FormRequest
     public function rules(): array
     {
         $section = $this->route('section');
+        $prescriptionModes = $this->user()?->hospital?->hasModule('pharmacy')
+            ? ['in_house', 'external']
+            : ['external'];
         $rules = [
             'name' => ['required', 'string', 'max:150'],
+            'prescription_fulfillment_mode' => ['nullable', Rule::in($prescriptionModes)],
             'address' => ['nullable', 'string', 'max:500'],
             'phone' => ['nullable', 'string', 'max:50'],
             'email' => ['nullable', 'email', 'max:150'],
@@ -59,16 +64,12 @@ class UpdateHospitalSettingsRequest extends FormRequest
             'maternity_cesarean_delivery_fee' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'maternity_other_delivery_fee' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'maternity_delivery_pack_fee' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
-            'paystack_public_key' => ['nullable', 'string', 'max:255'],
-            'paystack_secret_key' => ['nullable', 'string', 'max:1000'],
-            'clear_paystack_secret_key' => ['boolean'],
             'remove_logo' => ['boolean'],
             'remove_administrator_signature' => ['boolean'],
         ];
 
         if ($this->is('api/*')) {
             return $rules + [
-                'payment_gateway' => ['nullable', Rule::in(['paystack', 'manual'])],
                 'primary_color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
                 'secondary_color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
                 'accent_color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
@@ -80,9 +81,6 @@ class UpdateHospitalSettingsRequest extends FormRequest
 
         return match ($section ?? 'basic') {
             'payments' => [
-                'payment_gateway' => $this->user()?->hospital?->hasModule('online_payments')
-                    ? ['required', Rule::in(['paystack', 'manual'])]
-                    : ['nullable', Rule::in(['paystack', 'manual'])],
                 'registration_fee' => ['required', 'numeric', 'min:0', 'max:99999999'],
                 'emergency_fee' => ['required', 'numeric', 'min:0', 'max:99999999'],
                 'mortuary_intake_fee' => ['required', 'numeric', 'min:0', 'max:99999999'],
@@ -96,9 +94,6 @@ class UpdateHospitalSettingsRequest extends FormRequest
                 'maternity_cesarean_delivery_fee' => ['required', 'numeric', 'min:0', 'max:99999999'],
                 'maternity_other_delivery_fee' => ['required', 'numeric', 'min:0', 'max:99999999'],
                 'maternity_delivery_pack_fee' => ['required', 'numeric', 'min:0', 'max:99999999'],
-                'paystack_public_key' => ['nullable', 'string', 'max:255'],
-                'paystack_secret_key' => ['nullable', 'string', 'max:1000'],
-                'clear_paystack_secret_key' => ['boolean'],
             ],
             'branding' => [
                 'primary_color' => ['required', 'regex:/^#[0-9A-Fa-f]{6}$/'],
@@ -114,6 +109,7 @@ class UpdateHospitalSettingsRequest extends FormRequest
             ],
             default => [
                 'name' => ['required', 'string', 'max:150'],
+                'prescription_fulfillment_mode' => ['nullable', Rule::in($prescriptionModes)],
                 'address' => ['nullable', 'string', 'max:500'],
                 'phone' => ['nullable', 'string', 'max:50'],
                 'email' => ['nullable', 'email', 'max:150'],

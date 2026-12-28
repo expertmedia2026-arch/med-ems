@@ -101,4 +101,9 @@ class Admission extends Model
     {
         return $this->hasOne(MaternityEpisode::class);
     }
+
+    public function surgeryBookings(): HasMany
+    {
+        return $this->hasMany(SurgeryBooking::class);
+    }
 }

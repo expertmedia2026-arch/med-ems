@@ -8,14 +8,12 @@ use App\Http\Requests\AcceptStaffInvitationRequest;
 use App\Http\Requests\Api\V1\LoginRequest;
 use App\Http\Resources\Api\V1\UserResource;
 use App\Services\Api\V1\ApiAuthenticationService;
+use App\Services\PasswordResetService;
 use App\Services\PatientInvitationAcceptanceService;
 use App\Services\StaffInvitationService;
-use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\Validation\ValidationException;
 
@@ -29,22 +27,19 @@ class AuthController extends Controller
         return response()->json(['message' => 'If an account exists for that email, a reset link has been sent.']);
     }
 
-    public function resetPassword(Request $request): JsonResponse
+    public function resetPassword(Request $request, PasswordResetService $passwords): JsonResponse
     {
-        $request->validate([
+        $data = $request->validate([
             'token' => ['required', 'string'],
-            'email' => ['required', 'email'],
+            'account' => ['required', 'string', 'max:2048'],
+            'email' => ['prohibited'],
             'password' => ['required', 'confirmed', PasswordRule::defaults()],
         ]);
 
-        $status = Password::reset($request->only('email', 'password', 'password_confirmation', 'token'), function ($user) use ($request) {
-            $user->forceFill(['password' => Hash::make($request->password), 'remember_token' => Str::random(60)])->save();
-            $user->tokens()->delete();
-            event(new PasswordReset($user));
-        });
+        $status = $passwords->reset($data['token'], $data['account'], $data['password']);
 
         if ($status !== Password::PASSWORD_RESET) {
-            throw ValidationException::withMessages(['email' => [__($status)]]);
+            throw ValidationException::withMessages(['token' => [__($status)]]);
         }
 
         return response()->json(['message' => __($status)]);

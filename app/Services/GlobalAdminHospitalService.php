@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Department;
 use App\Models\Hospital;
 use App\Models\HospitalModule;
 use App\Models\HospitalSetting;
@@ -63,11 +64,11 @@ class GlobalAdminHospitalService
         return [
             'hospital_count' => $hospitals->count(),
             'active_hospital_count' => $hospitals->where('is_active', true)->count(),
-            'staff_count' => User::query()->whereIn('hospital_id', $hospitalIds)
+            'staff_count' => User::withoutGlobalScope('hospital')->whereIn('hospital_id', $hospitalIds)
                 ->where('role', '!=', 'patient')
                 ->where('is_global_admin', false)
                 ->count(),
-            'patient_count' => Patient::query()->whereIn('hospital_id', $hospitalIds)->count(),
+            'patient_count' => Patient::withoutGlobalScope('hospital')->whereIn('hospital_id', $hospitalIds)->count(),
         ];
     }
 
@@ -81,25 +82,26 @@ class GlobalAdminHospitalService
         $hospitals = Hospital::query()
             ->select('hospitals.*')
             ->addSelect([
-                'staff_count' => User::query()->selectRaw('count(*)')
+                'staff_count' => User::withoutGlobalScope('hospital')->selectRaw('count(*)')
                     ->whereColumn('users.hospital_id', 'hospitals.id')
                     ->where('users.role', '!=', 'patient')
                     ->where('users.is_global_admin', false),
-                'patient_count' => Patient::query()->selectRaw('count(*)')
+                'patient_count' => Patient::withoutGlobalScope('hospital')->selectRaw('count(*)')
                     ->whereColumn('patients.hospital_id', 'hospitals.id'),
             ])
             ->orderBy('name')
             ->get();
 
         $hospitalIds = $hospitals->modelKeys();
-        $enabledModules = HospitalModule::query()
+        $enabledModules = HospitalModule::withoutGlobalScope('hospital')
             ->whereIn('hospital_id', $hospitalIds)
             ->where('enabled', true)
+            ->orderBy('id')
             ->get()
             ->groupBy('hospital_id')
             ->map(fn ($modules) => $modules->pluck('module')->values()->all());
         $adminEmails = $viewer instanceof User && $viewer->isPlatformSuperAdmin()
-            ? User::query()
+            ? User::withoutGlobalScope('hospital')
                 ->whereIn('hospital_id', $hospitalIds)
                 ->where('role', 'admin')
                 ->where('is_global_admin', false)
@@ -109,7 +111,7 @@ class GlobalAdminHospitalService
                 ->groupBy('hospital_id')
                 ->map(fn ($admins) => $admins->pluck('email')->unique()->values()->all())
             : collect();
-        $workflows = HospitalWorkflow::query()
+        $workflows = HospitalWorkflow::withoutGlobalScope('hospital')
             ->whereIn('hospital_id', $hospitalIds)
             ->where('workflow', 'admission')
             ->where('is_active', true)
@@ -144,7 +146,7 @@ class GlobalAdminHospitalService
      * The administrator receives a random temporary password and must use the
      * password-reset link returned by the API to set their own credential.
      *
-     * @param  array{name: string, slug?: string|null, admin_name?: string, admin_email?: string, modules?: array<int, string>, admission_template: string}  $data
+     * @param  array{name: string, facility_type: string, slug?: string|null, admin_name?: string, admin_email?: string, modules?: array<int, string>, admission_template: string}  $data
      * @return array{hospital: Hospital, admin_email: string|null}
      */
     public function createHospital(array $data, ?Authenticatable $viewer = null): array
@@ -168,9 +170,14 @@ class GlobalAdminHospitalService
                 $hospital = Hospital::create([
                     'name' => $data['name'],
                     'slug' => $slug,
+                    'facility_type' => $data['facility_type'] ?? 'hospital',
                     'is_active' => true,
                 ]);
                 $this->context->set((int) $hospital->id);
+
+                $enabledModules = ($data['facility_type'] ?? 'hospital') === 'standalone_pharmacy'
+                    ? ['pharmacy', 'finance_reports', 'staff_roster']
+                    : ($data['modules'] ?? []);
 
                 if ($createInitialAdmin) {
                     $this->createHospitalAdministrator($hospital, $data);
@@ -179,9 +186,9 @@ class GlobalAdminHospitalService
                 HospitalSetting::create([
                     'hospital_id' => $hospital->id,
                     'name' => $hospital->name,
+                    'prescription_fulfillment_mode' => in_array('pharmacy', $enabledModules, true) ? 'in_house' : 'external',
                 ]);
 
-                $enabledModules = $data['modules'] ?? [];
                 foreach (self::MODULES as $key => $label) {
                     $hospital->modules()->create([
                         'module' => $key,
@@ -189,14 +196,23 @@ class GlobalAdminHospitalService
                     ]);
                 }
 
-                HospitalWorkflow::create([
-                    'hospital_id' => $hospital->id,
-                    'workflow' => 'admission',
-                    'version' => 1,
-                    'definition' => $this->admissionWorkflow($data['admission_template']),
-                    'is_active' => true,
-                    'published_at' => now(),
-                ]);
+                if (! $hospital->isStandalonePharmacy()) {
+                    HospitalWorkflow::create([
+                        'hospital_id' => $hospital->id,
+                        'workflow' => 'admission',
+                        'version' => 1,
+                        'definition' => $this->admissionWorkflow($data['admission_template']),
+                        'is_active' => true,
+                        'published_at' => now(),
+                    ]);
+                }
+
+                if ($hospital->isStandalonePharmacy()) {
+                    Department::create([
+                        'name' => Department::PHARMACY_NAME,
+                        'has_ward' => false,
+                    ]);
+                }
 
                 return $hospital;
             });
@@ -222,10 +238,18 @@ class GlobalAdminHospitalService
     ): User {
         abort_unless($viewer instanceof User && $viewer->isPlatformSuperAdmin(), 403);
 
-        return $this->createHospitalAdministrator($hospital, [
-            'admin_name' => $data['name'],
-            'admin_email' => $data['email'],
-        ]);
+        $previousHospitalId = $this->context->id();
+
+        try {
+            $this->context->set((int) $hospital->id);
+
+            return $this->createHospitalAdministrator($hospital, [
+                'admin_name' => $data['name'],
+                'admin_email' => $data['email'],
+            ]);
+        } finally {
+            $this->context->set($previousHospitalId);
+        }
     }
 
     /**
@@ -257,13 +281,20 @@ class GlobalAdminHospitalService
         array $data,
         ?Authenticatable $viewer = null,
     ): Hospital {
+        if ($hospital->isStandalonePharmacy()) {
+            $data['modules'] = array_values(array_unique([
+                'pharmacy',
+                ...array_intersect($data['modules'] ?? [], ['staff_roster', 'finance_reports']),
+            ]));
+        }
+
         $this->validateModuleDependencies($data['modules'] ?? []);
         $previousHospitalId = $this->context->id();
 
         try {
             $this->context->set((int) $hospital->id);
 
-            DB::transaction(function () use ($data): void {
+            DB::transaction(function () use ($data, $hospital): void {
                 $enabledModules = $data['modules'] ?? [];
                 foreach (self::MODULES as $key => $label) {
                     $module = HospitalModule::query()->firstOrNew(['module' => $key]);
@@ -271,20 +302,26 @@ class GlobalAdminHospitalService
                     $module->save();
                 }
 
-                $version = (int) HospitalWorkflow::query()
-                    ->where('workflow', 'admission')
-                    ->max('version') + 1;
-                HospitalWorkflow::query()
-                    ->where('workflow', 'admission')
-                    ->where('is_active', true)
-                    ->update(['is_active' => false]);
-                HospitalWorkflow::create([
-                    'workflow' => 'admission',
-                    'version' => $version,
-                    'definition' => $this->admissionWorkflow($data['admission_template']),
-                    'is_active' => true,
-                    'published_at' => now(),
-                ]);
+                if (! in_array('pharmacy', $enabledModules, true)) {
+                    HospitalSetting::current()->update(['prescription_fulfillment_mode' => 'external']);
+                }
+
+                if (! $hospital->isStandalonePharmacy()) {
+                    $version = (int) HospitalWorkflow::query()
+                        ->where('workflow', 'admission')
+                        ->max('version') + 1;
+                    HospitalWorkflow::query()
+                        ->where('workflow', 'admission')
+                        ->where('is_active', true)
+                        ->update(['is_active' => false]);
+                    HospitalWorkflow::create([
+                        'workflow' => 'admission',
+                        'version' => $version,
+                        'definition' => $this->admissionWorkflow($data['admission_template']),
+                        'is_active' => true,
+                        'published_at' => now(),
+                    ]);
+                }
             });
         } finally {
             $this->context->set($previousHospitalId);

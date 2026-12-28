@@ -4,19 +4,23 @@ use App\Http\Controllers\AdmissionController;
 use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\ConsultationController;
+use App\Http\Controllers\ConsultationOrderController;
 use App\Http\Controllers\ConsultationTypeController;
 use App\Http\Controllers\CsvTransferController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\DepartmentInventoryController;
+use App\Http\Controllers\DepartmentServiceController;
 use App\Http\Controllers\DoctorAvailabilityController;
 use App\Http\Controllers\DrugController;
 use App\Http\Controllers\EmergencyController;
 use App\Http\Controllers\EmergencyPharmacyController;
 use App\Http\Controllers\FinanceController;
+use App\Http\Controllers\GeneralReportController;
 use App\Http\Controllers\GlobalAdmin\HospitalOnboardingController;
 use App\Http\Controllers\GlobalAdmin\PlatformAdminController;
 use App\Http\Controllers\GlobalAdmin\ProfileController as GlobalAdminProfileController;
+use App\Http\Controllers\HospitalPaymentAccountController;
 use App\Http\Controllers\HospitalWorkflowSettingsController;
 use App\Http\Controllers\InvitationAcceptController;
 use App\Http\Controllers\LabAttachmentController;
@@ -29,11 +33,13 @@ use App\Http\Controllers\MortuaryController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\NurseRosterController;
 use App\Http\Controllers\NursingAdministrationController;
+use App\Http\Controllers\OphthalmologyController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PatientMediaController;
 use App\Http\Controllers\PatientPortalController;
 use App\Http\Controllers\PaystackWebhookController;
 use App\Http\Controllers\PharmacyController;
+use App\Http\Controllers\PlatformFeeController;
 use App\Http\Controllers\PortalAppointmentController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\PortalInvitationAcceptController;
@@ -44,6 +50,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\StaffController;
 use App\Http\Controllers\StaffInvitationController;
+use App\Http\Controllers\StandalonePharmacySaleController;
 use App\Http\Controllers\TriageController;
 use App\Http\Controllers\VisitController;
 use Illuminate\Support\Facades\Route;
@@ -64,6 +71,10 @@ Route::middleware(['auth', 'auth.session', 'active', 'global.admin'])
         Route::get('hospitals/create', [HospitalOnboardingController::class, 'create'])->name('hospitals.create');
         Route::post('hospitals', [HospitalOnboardingController::class, 'store'])->name('hospitals.store');
         Route::get('configuration', [HospitalOnboardingController::class, 'configuration'])->name('configuration');
+        Route::get('platform-fees', [PlatformFeeController::class, 'globalIndex'])->name('platform-fees.index');
+        Route::get('platform-fees/{hospital}', [PlatformFeeController::class, 'globalShow'])->whereNumber('hospital')->name('platform-fees.show');
+        Route::post('platform-fees/{hospital}/remittances', [PlatformFeeController::class, 'storeRemittance'])
+            ->whereNumber('hospital')->name('platform-fees.remittances.store');
         Route::get('profile', [GlobalAdminProfileController::class, 'edit'])->name('profile.edit');
         Route::put('profile', [GlobalAdminProfileController::class, 'update'])->name('profile.update');
         Route::put('profile/password', [GlobalAdminProfileController::class, 'updatePassword'])->name('profile.password');
@@ -190,9 +201,11 @@ Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'staff'])->grou
 
     // Admin: staff management and hospital settings
     Route::middleware('role:admin')->group(function () {
+        Route::get('platform-fees', [PlatformFeeController::class, 'hospitalIndex'])->name('platform-fees.index');
         Route::get('settings/admission-workflow', [HospitalWorkflowSettingsController::class, 'edit'])->name('settings.admission-workflow');
         Route::put('settings/admission-workflow', [HospitalWorkflowSettingsController::class, 'update'])->name('settings.admission-workflow.update');
         Route::resource('departments', DepartmentController::class)->except('show');
+        Route::resource('department-services', DepartmentServiceController::class)->except(['show', 'destroy']);
         Route::resource('consultation-types', ConsultationTypeController::class)->except(['show', 'destroy']);
 
         Route::prefix('staff')->name('staff.')->group(function () {
@@ -216,6 +229,10 @@ Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'staff'])->grou
             ->whereIn('section', ['basic', 'payments', 'branding'])->name('settings.section');
         Route::put('settings/hospital/{section}', [SettingsController::class, 'update'])
             ->whereIn('section', ['basic', 'payments', 'branding'])->name('settings.update.section');
+        Route::get('settings/payment-account', [SettingsController::class, 'paymentAccount'])->middleware('module:online_payments')->name('settings.payment-account');
+        Route::get('settings/paystack/banks', [HospitalPaymentAccountController::class, 'banks'])->middleware('module:online_payments')->name('settings.paystack.banks');
+        Route::get('settings/paystack/resolve-account', [HospitalPaymentAccountController::class, 'resolve'])->middleware('module:online_payments')->name('settings.paystack.resolve-account');
+        Route::post('settings/paystack/settlement-account', [HospitalPaymentAccountController::class, 'store'])->middleware('module:online_payments')->name('settings.paystack.settlement-account.store');
     });
 
     // Front desk: register, edit, book, check in (defined first so /patients/create isn't read as {patient})
@@ -250,7 +267,7 @@ Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'staff'])->grou
         ->middleware(['role:admin,doctor', 'module:appointments'])
         ->name('appointments.show');
 
-    // Read-only completed consultation details are available to administrators and the assigned doctor.
+    // Read-only completed consultation details are available to administrators and doctors in the same hospital.
     Route::get('consultations/history/{visit}', [ConsultationController::class, 'history'])
         ->middleware('role:admin,doctor')
         ->name('consultations.history');
@@ -330,6 +347,7 @@ Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'staff'])->grou
     Route::middleware('role:doctor')->prefix('consultations')->name('consultations.')->scopeBindings()->group(function () {
         Route::get('/', [ConsultationController::class, 'index'])->name('index');
         Route::get('history', [ConsultationController::class, 'historyIndex'])->name('history.index');
+        Route::get('surgeries', [OphthalmologyController::class, 'surgeryIndex'])->name('surgeries.index');
         Route::get('{visit}', [ConsultationController::class, 'show'])->name('show');
         Route::post('{visit}/start', [ConsultationController::class, 'start'])->name('start');
         Route::put('{visit}', [ConsultationController::class, 'update'])->name('update');
@@ -339,9 +357,19 @@ Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'staff'])->grou
         Route::post('{visit}/prescriptions', [PrescriptionController::class, 'store'])->name('prescriptions.store');
         Route::post('{visit}/prescriptions/place-order', [PrescriptionController::class, 'placeOrder'])->name('prescriptions.place-order');
         Route::delete('{visit}/prescriptions/{prescription}', [PrescriptionController::class, 'destroy'])->name('prescriptions.destroy');
+        Route::get('{visit}/prescriptions/{prescription}/print', [PrescriptionController::class, 'printExternal'])->name('prescriptions.print');
+
+        Route::put('{visit}/eye-clinic', [OphthalmologyController::class, 'saveEyeClinicRecord'])->name('eye-clinic.update');
+        Route::post('{visit}/surgeries', [OphthalmologyController::class, 'bookSurgery'])->name('surgeries.store');
+        Route::patch('{visit}/surgeries/{surgeryBooking}', [OphthalmologyController::class, 'updateSurgeryPhase'])->name('surgeries.update');
 
         Route::post('{visit}/lab-requests', [LabRequestController::class, 'store'])->name('lab-requests.store');
         Route::delete('{visit}/lab-requests/{labRequest}', [LabRequestController::class, 'destroy'])->name('lab-requests.destroy');
+
+        Route::post('{visit}/department-service-orders', [ConsultationOrderController::class, 'storeDepartmentService'])->name('department-service-orders.store');
+        Route::delete('{visit}/department-service-orders/{consultationServiceOrder}', [ConsultationOrderController::class, 'destroyDepartmentService'])->name('department-service-orders.destroy');
+        Route::post('{visit}/external-lab-requests', [ConsultationOrderController::class, 'storeExternalLabRequest'])->name('external-lab-requests.store');
+        Route::get('{visit}/external-lab-requests/{externalLabRequest}/print', [ConsultationOrderController::class, 'printExternalLabRequest'])->name('external-lab-requests.print');
     });
 
     // ---------------- Laboratory ----------------
@@ -410,10 +438,23 @@ Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'staff'])->grou
         Route::patch('drugs/{drug}/toggle', [DrugController::class, 'toggle'])->name('drugs.toggle');
     });
 
+    Route::middleware(['role:admin,pharmacist,chief_pharmacist,cashier', 'module:pharmacy', 'standalone.pharmacy'])
+        ->prefix('standalone-pharmacy')->name('standalone-pharmacy.')->group(function () {
+            Route::get('sales', [StandalonePharmacySaleController::class, 'index'])->name('sales.index');
+            Route::get('sales/create', [StandalonePharmacySaleController::class, 'create'])->name('sales.create');
+            Route::post('sales', [StandalonePharmacySaleController::class, 'store'])->name('sales.store');
+            Route::get('sales/{sale}', [StandalonePharmacySaleController::class, 'show'])->whereNumber('sale')->name('sales.show');
+        });
+
     // Finance reporting for administrators and accounting leadership.
     Route::middleware(['role:admin,chief_accountant', 'module:finance_reports'])->prefix('finance')->name('finance.')->group(function () {
         Route::get('/', [FinanceController::class, 'index'])->name('index');
         Route::get('export/pdf', [FinanceController::class, 'exportPdf'])->name('export.pdf');
+    });
+
+    Route::middleware(['role:admin,chief_accountant', 'module:finance_reports'])->prefix('reports')->name('reports.')->group(function () {
+        Route::get('general', [GeneralReportController::class, 'index'])->name('general');
+        Route::get('general/export/pdf', [GeneralReportController::class, 'exportPdf'])->name('general.export.pdf');
     });
 
     // Payment collection and invoice handling.
