@@ -28,6 +28,16 @@ class BillingService
             ['patient_id' => $visit->patient_id]
         );
 
+        if ($this->isFirstVisitInMonth($visit)
+            && ! $invoice->items()->where('category', 'monthly_platform')->exists()) {
+            $invoice->items()->create([
+                'category' => 'monthly_platform',
+                'description' => 'Monthly platform fee',
+                'quantity' => 1,
+                'unit_price' => 1000,
+            ]);
+        }
+
         // Referral (lab-only) patients pay for their tests only
         if (! $visit->isLabOnly()
             && $visit->consultationType
@@ -97,6 +107,15 @@ class BillingService
                 } else {
                     $visit->patient()->whereNull('registration_paid_at')->update(['registration_paid_at' => now()]);
                 }
+            }
+
+            if ($includeRegistrationFee && ! $invoice->items()->where('category', 'platform_registration')->exists()) {
+                $invoice->items()->create([
+                    'category' => 'platform_registration',
+                    'description' => 'Patient registration platform fee',
+                    'quantity' => 1,
+                    'unit_price' => 2000,
+                ]);
             }
 
             $billed = $invoice->items()->whereNotNull('billable_id')->get(['billable_type', 'billable_id'])
@@ -209,7 +228,7 @@ class BillingService
     {
         $existing = Invoice::where('patient_id', $patient->id)
             ->whereNull('visit_id')
-            ->whereHas('items', fn ($q) => $q->where('category', 'registration'))
+            ->whereHas('items', fn ($q) => $q->whereIn('category', ['registration', 'platform_registration']))
             ->first();
 
         if ($existing) {
@@ -218,21 +237,53 @@ class BillingService
 
         $fee = (float) HospitalSetting::current()->registration_fee;
 
-        if ($fee <= 0) {
-            $patient->update(['registration_paid_at' => $patient->registration_paid_at ?? now()]);
-
-            return null;
-        }
-
         $invoice = Invoice::create(['patient_id' => $patient->id]);
 
+        if ($fee > 0) {
+            $invoice->items()->create([
+                'category' => 'registration',
+                'description' => 'Registration fee',
+                'quantity' => 1,
+                'unit_price' => $fee,
+            ]);
+        } else {
+            $patient->update(['registration_paid_at' => $patient->registration_paid_at ?? now()]);
+        }
+
         $invoice->items()->create([
-            'category' => 'registration',
-            'description' => 'Registration fee',
+            'category' => 'platform_registration',
+            'description' => 'Patient registration platform fee',
             'quantity' => 1,
-            'unit_price' => $fee,
+            'unit_price' => 2000,
         ]);
 
         return $invoice->fresh();
+    }
+
+    /**
+     * Determine whether the visit is the patient's earliest visit in its calendar month.
+     */
+    private function isFirstVisitInMonth(Visit $visit): bool
+    {
+        $checkedInAt = $visit->checked_in_at;
+
+        if (! $checkedInAt) {
+            return false;
+        }
+
+        return ! Visit::query()
+            ->where('patient_id', $visit->patient_id)
+            ->whereBetween('checked_in_at', [
+                $checkedInAt->copy()->startOfMonth(),
+                $checkedInAt->copy()->endOfMonth(),
+            ])
+            ->where(function ($query) use ($visit, $checkedInAt) {
+                $query->where('checked_in_at', '<', $checkedInAt)
+                    ->orWhere(function ($query) use ($visit, $checkedInAt) {
+                        $query->where('checked_in_at', $checkedInAt)
+                            ->where('id', '<', $visit->id);
+                    });
+            })
+            ->exists();
     }
 }
