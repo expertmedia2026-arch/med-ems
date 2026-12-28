@@ -57,6 +57,11 @@ class PlatformFeeLedgerTest extends TestCase
         ]);
 
         $this->actingAs($hospitalAdmin)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Platform fees');
+
+        $this->actingAs($hospitalAdmin)
             ->get(route('platform-fees.index'))
             ->assertOk()
             ->assertSee('₦200,000.00')

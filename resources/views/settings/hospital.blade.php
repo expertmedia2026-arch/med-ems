@@ -60,7 +60,7 @@
                     <p class="mt-1 text-sm text-slate-500">{{ $sections[$section]['description'] }}</p>
                 </div>
 
-                <form method="POST" action="{{ $saveRoute }}" enctype="multipart/form-data" class="p-5 sm:p-6" x-data="{ gateway: @js(old('payment_gateway', $settings->payment_gateway ?: 'paystack')) }">
+                <form method="POST" action="{{ $saveRoute }}" enctype="multipart/form-data" class="p-5 sm:p-6">
                     @csrf
                     @method('PUT')
 
@@ -132,15 +132,7 @@
                             @if ($onlinePaymentsEnabled)
                                 <div class="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
                                     <p class="font-semibold">Patient online checkout</p>
-                                    <p class="mt-1">Patients can pay invoices in the portal using Paystack. You can choose in-person billing to keep online checkout off while continuing to record payments at the billing desk.</p>
-                                </div>
-                                <div>
-                                    <label for="payment_gateway" class="{{ $label }}">Payment option <span class="text-red-600">*</span></label>
-                                    <select id="payment_gateway" name="payment_gateway" required x-model="gateway" class="{{ $input }}">
-                                        <option value="paystack" @selected(old('payment_gateway', $settings->payment_gateway ?: 'paystack') === 'paystack')>Paystack online payments</option>
-                                        <option value="manual" @selected(old('payment_gateway', $settings->payment_gateway ?: 'paystack') === 'manual')>In-person billing only</option>
-                                    </select>
-                                    @error('payment_gateway')<p class="mt-1 text-sm text-red-600">{{ $message }}</p>@enderror
+                                    <p class="mt-1">Patients can pay invoices online when the platform has enabled Online Payments and this hospital has linked its settlement account. Staff can continue to record in-person payments at any time.</p>
                                 </div>
                             @else
                                 <div class="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
@@ -224,7 +216,7 @@
                                     <h4 class="font-semibold text-slate-900">Hospital settlement account</h4>
                                     <p class="mt-1 text-sm text-slate-500">Online payments use the platform’s Paystack account. Link a verified hospital bank account so Paystack can settle the hospital’s share directly.</p>
                                 </div>
-                                <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-4" x-show="gateway === 'paystack'" x-cloak>
+                                <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-4">
                                     <div>
                                         @if ($paymentAccount)
                                             <p class="font-semibold text-slate-900">{{ $paymentAccount->settlement_account_name }}</p>
@@ -236,9 +228,6 @@
                                         @endif
                                     </div>
                                     <a href="{{ route('settings.payment-account') }}" class="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800">{{ $paymentAccount ? 'Update bank details' : 'Set up bank details' }}</a>
-                                </div>
-                                <div class="mt-4 rounded-lg bg-slate-50 p-3 text-xs text-slate-600" x-show="gateway === 'manual'" x-cloak>
-                                    Online checkout will be unavailable while in-person billing is selected.
                                 </div>
                             </div>
                             @endif

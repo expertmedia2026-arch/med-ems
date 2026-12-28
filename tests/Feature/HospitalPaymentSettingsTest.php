@@ -85,7 +85,6 @@ class HospitalPaymentSettingsTest extends TestCase
         ]);
         $this->actingAs($admin)
             ->put(route('settings.update.section', ['section' => 'payments']), [
-                'payment_gateway' => 'paystack',
                 'registration_fee' => 2000,
                 'emergency_fee' => 0,
                 'mortuary_intake_fee' => 0,
@@ -106,8 +105,10 @@ class HospitalPaymentSettingsTest extends TestCase
 
         $this->assertFalse(Schema::hasColumn('hospital_settings', 'paystack_secret_key'));
         $this->assertFalse(Schema::hasColumn('hospital_settings', 'paystack_public_key'));
+        $this->assertFalse(Schema::hasColumn('hospital_settings', 'payment_gateway'));
         $this->get(route('settings.section', ['section' => 'payments']))
             ->assertDontSee('Paystack credentials')
+            ->assertDontSee('Payment option')
             ->assertDontSee('pk_hospital_must_not_be_saved');
 
         $checkoutUrl = app(PaystackGateway::class)->initialize(
@@ -147,7 +148,6 @@ class HospitalPaymentSettingsTest extends TestCase
 
         $this->actingAs($admin)
             ->put(route('settings.update.section', ['section' => 'payments']), [
-                'payment_gateway' => 'manual',
                 'registration_fee' => 0,
                 'emergency_fee' => 0,
                 'mortuary_intake_fee' => 0,

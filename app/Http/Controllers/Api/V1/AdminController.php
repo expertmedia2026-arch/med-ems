@@ -214,7 +214,6 @@ class AdminController extends Controller
             'maternity_cesarean_delivery_fee' => (float) $setting->maternity_cesarean_delivery_fee,
             'maternity_other_delivery_fee' => (float) $setting->maternity_other_delivery_fee,
             'maternity_delivery_pack_fee' => (float) $setting->maternity_delivery_pack_fee,
-            'payment_gateway' => $setting->payment_gateway ?: 'paystack',
             'primary_color' => $setting->primary_color ?: '#0f766e',
             'secondary_color' => $setting->secondary_color ?: '#1d4ed8',
             'accent_color' => $setting->accent_color,

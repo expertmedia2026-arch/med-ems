@@ -70,7 +70,6 @@ class UpdateHospitalSettingsRequest extends FormRequest
 
         if ($this->is('api/*')) {
             return $rules + [
-                'payment_gateway' => ['nullable', Rule::in(['paystack', 'manual'])],
                 'primary_color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
                 'secondary_color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
                 'accent_color' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
@@ -82,9 +81,6 @@ class UpdateHospitalSettingsRequest extends FormRequest
 
         return match ($section ?? 'basic') {
             'payments' => [
-                'payment_gateway' => $this->user()?->hospital?->hasModule('online_payments')
-                    ? ['required', Rule::in(['paystack', 'manual'])]
-                    : ['nullable', Rule::in(['paystack', 'manual'])],
                 'registration_fee' => ['required', 'numeric', 'min:0', 'max:99999999'],
                 'emergency_fee' => ['required', 'numeric', 'min:0', 'max:99999999'],
                 'mortuary_intake_fee' => ['required', 'numeric', 'min:0', 'max:99999999'],

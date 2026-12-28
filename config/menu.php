@@ -34,6 +34,7 @@ return [
     ['label' => 'Inventory', 'route' => 'pharmacy.inventory', 'active' => ['pharmacy.inventory', 'pharmacy.drugs.*'], 'roles' => ['admin', 'pharmacist', 'chief_pharmacist'], 'module' => 'pharmacy', 'facility_types' => ['standalone_pharmacy']],
     ['label' => 'Billing', 'route' => 'billing.index', 'active' => 'billing.*', 'roles' => ['admin', 'accountant', 'receptionist']],
     ['label' => 'Finance overview', 'route' => 'finance.index', 'active' => 'finance.*', 'roles' => ['admin', 'chief_accountant'], 'module' => 'finance_reports'],
+    ['label' => 'Platform fees', 'route' => 'platform-fees.index', 'active' => 'platform-fees.*', 'roles' => ['admin'], 'facility_types' => ['hospital']],
     ['label' => 'General Report', 'route' => 'reports.general', 'active' => 'reports.*', 'roles' => ['admin', 'chief_accountant'], 'module' => 'finance_reports'],
     ['label' => 'Workspace Settings', 'route' => 'settings.edit', 'active' => 'settings.*', 'roles' => ['admin'], 'facility_types' => ['hospital', 'standalone_pharmacy']],
 

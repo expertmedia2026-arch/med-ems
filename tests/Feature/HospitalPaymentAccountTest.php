@@ -65,6 +65,11 @@ class HospitalPaymentAccountTest extends TestCase
         $this->assertSame('Example Hospital Limited', $account->settlement_account_name);
         $this->assertSame('0123456789', $account->settlement_account_number);
         $this->assertNotSame('0123456789', $account->getRawOriginal('settlement_account_number'));
+        $this->actingAs($admin)
+            ->get(route('settings.section', ['section' => 'payments']))
+            ->assertOk()
+            ->assertSee('Hospital settlement account')
+            ->assertDontSee('Payment option');
         Http::assertSent(fn ($request) => $request->url() === 'https://api.paystack.co/subaccount'
             && $request['settlement_bank'] === '058'
             && $request['account_number'] === '0123456789'
