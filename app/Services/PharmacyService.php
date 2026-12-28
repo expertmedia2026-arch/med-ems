@@ -281,10 +281,10 @@ class PharmacyService
      *
      * @param  Visit  $visit  Visit whose pharmacy queue is being processed.
      * @param  array<int, int>  $prescriptionIds  Prescription IDs requested for dispensing.
-     * @param  int  $userId  Staff user recording the dispensing.
+     * @param  int|string  $userId  Staff user recording the dispensing.
      * @return array{dispensed: int, nursing_ready: int, skipped: array<int, string>, has_pending: bool, patient_name: string} Dispensing outcome and remaining queue state.
      */
-    public function dispense(Visit $visit, array $prescriptionIds, int $userId): array
+    public function dispense(Visit $visit, array $prescriptionIds, int|string $userId): array
     {
         abort_unless($this->canOpenVisit($visit), 403);
         $dispensed = 0;
@@ -348,10 +348,10 @@ class PharmacyService
      *
      * @param  Drug  $drug  Drug receiving additional stock.
      * @param  int  $quantity  Positive quantity to add.
-     * @param  int  $userId  Staff user recording the restock.
+     * @param  int|string  $userId  Staff user recording the restock.
      * @return Drug Updated drug record.
      */
-    public function restock(Drug $drug, int $quantity, int $userId, ?array $batch = null): Drug
+    public function restock(Drug $drug, int $quantity, int|string $userId, ?array $batch = null): Drug
     {
         return $this->inventory->restock($drug, $quantity, $userId, $batch);
     }

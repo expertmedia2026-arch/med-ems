@@ -5,8 +5,10 @@ namespace App\Services;
 use App\Enums\VisitStatus;
 use App\Enums\WorkStatus;
 use App\Models\LabAttachment;
+use App\Models\LabRequest;
 use App\Models\Patient;
 use App\Models\Visit;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 
 /**
@@ -25,7 +27,7 @@ class PortalVisitService
      * are portal-visible.
      *
      * @param  Patient  $patient  Patient whose visit history is displayed.
-     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator Paginated visit history with portal visibility attributes.
+     * @return LengthAwarePaginator Paginated visit history with portal visibility attributes.
      */
     public function index(Patient $patient)
     {
@@ -51,10 +53,10 @@ class PortalVisitService
      * Load an authorized visit and its portal-visible clinical and billing details.
      *
      * @param  Visit  $visit  Visit requested by the patient.
-     * @param  int  $patientId  Authenticated patient's ID, used to enforce ownership.
+     * @param  int|string  $patientId  Authenticated patient's ID, used to enforce ownership.
      * @return array{visit: Visit, inProgress: bool} Visit and whether normal details are still in progress.
      */
-    public function showForPatient(Visit $visit, int $patientId): array
+    public function showForPatient(Visit $visit, int|string $patientId): array
     {
         $this->authorizePatientVisit($visit, $patientId);
         $relations = [
@@ -78,10 +80,10 @@ class PortalVisitService
      * the method returns not found when no completed results exist.
      *
      * @param  Visit  $visit  Visit whose lab report is requested.
-     * @param  int  $patientId  Authenticated patient's ID, used to enforce ownership.
-     * @return array{visit: Visit, requests: Collection<int, \App\Models\LabRequest>} Report data with patient and doctor loaded.
+     * @param  int|string  $patientId  Authenticated patient's ID, used to enforce ownership.
+     * @return array{visit: Visit, requests: Collection<int, LabRequest>} Report data with patient and doctor loaded.
      */
-    public function labReportData(Visit $visit, int $patientId): array
+    public function labReportData(Visit $visit, int|string $patientId): array
     {
         $this->authorizePatientVisit($visit, $patientId);
         abort_unless($this->labResultsVisible($visit), 404);
@@ -105,10 +107,10 @@ class PortalVisitService
      * portal-visible results and completed request status.
      *
      * @param  LabAttachment  $attachment  File requested for download.
-     * @param  int  $patientId  Authenticated patient's ID.
+     * @param  int|string  $patientId  Authenticated patient's ID.
      * @return bool Whether the patient may access the attachment.
      */
-    public function attachmentVisibleToPatient(LabAttachment $attachment, int $patientId): bool
+    public function attachmentVisibleToPatient(LabAttachment $attachment, int|string $patientId): bool
     {
         $labRequest = $attachment->labRequest()->with('visit')->first();
         $visit = $labRequest?->visit;
@@ -125,9 +127,9 @@ class PortalVisitService
      * Ownership mismatches are returned as not found to avoid disclosing other visits.
      *
      * @param  Visit  $visit  Visit being accessed.
-     * @param  int  $patientId  Authenticated patient's ID.
+     * @param  int|string  $patientId  Authenticated patient's ID.
      */
-    public function authorizePatientVisit(Visit $visit, int $patientId): void
+    public function authorizePatientVisit(Visit $visit, int|string $patientId): void
     {
         abort_unless($visit->patient_id === $patientId, 404);
     }

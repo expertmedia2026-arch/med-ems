@@ -28,7 +28,7 @@ class AppointmentCheckInRequest extends FormRequest
 
         return [
             'consultation_type_id' => [
-                'required', 'integer',
+                'required',
                 Rule::exists('consultation_types', 'id')->where('department_id', $departmentId)->where('is_active', true),
             ],
         ];

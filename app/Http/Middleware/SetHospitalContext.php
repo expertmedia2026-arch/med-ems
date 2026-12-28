@@ -36,7 +36,7 @@ class SetHospitalContext
 
         abort_unless(Hospital::query()->whereKey($hospitalId)->where('is_active', true)->exists(), 403, 'This hospital account is inactive.');
 
-        $this->context->set((int) $hospitalId);
+        $this->context->set($hospitalId);
 
         return $next($request);
     }

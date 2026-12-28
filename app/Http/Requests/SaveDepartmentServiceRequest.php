@@ -17,7 +17,7 @@ class SaveDepartmentServiceRequest extends FormRequest
         $departmentService = $this->route('department_service');
 
         return [
-            'department_id' => ['required', 'integer', Rule::exists('departments', 'id')->where('hospital_id', $this->user()?->hospital_id)],
+            'department_id' => ['required',  Rule::exists('departments', 'id')->where('hospital_id', $this->user()?->hospital_id)],
             'name' => ['required', 'string', 'max:150', Rule::unique('department_services', 'name')
                 ->where('department_id', $this->input('department_id'))->ignore($departmentService?->id)],
             'category' => ['required', Rule::in(['consultation', 'diagnostic', 'procedure', 'therapy', 'supply', 'other'])],

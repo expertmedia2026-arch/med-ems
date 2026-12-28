@@ -19,16 +19,18 @@ class Hospital10StaffSeeder extends Seeder
 
     public function run(): void
     {
-        Hospital::query()->findOrFail(self::HOSPITAL_ID);
+        $hospital = DB::getDriverName() === 'pgsql' && DB::getSchemaBuilder()->hasColumn('hospitals', 'legacy_id')
+            ? Hospital::query()->where('legacy_id', self::HOSPITAL_ID)->firstOrFail()
+            : Hospital::query()->findOrFail(self::HOSPITAL_ID);
 
         $context = app(HospitalContext::class);
         $previousHospitalId = $context->id();
-        $context->set(self::HOSPITAL_ID);
+        $context->set($hospital->id);
 
         try {
-            DB::transaction(function (): void {
+            DB::transaction(function () use ($hospital): void {
                 foreach ($this->staffRows() as $row) {
-                    $this->seedStaffMember($row);
+                    $this->seedStaffMember($row, $hospital->id);
                 }
             });
         } finally {
@@ -84,7 +86,7 @@ class Hospital10StaffSeeder extends Seeder
     }
 
     /** @param array{name: string, email: string, role: string, department_name: ?string} $row */
-    private function seedStaffMember(array $row): void
+    private function seedStaffMember(array $row, int|string $hospitalId): void
     {
         $role = Role::tryFrom($row['role']);
         if (! $role || $role === Role::Patient) {
@@ -107,7 +109,7 @@ class Hospital10StaffSeeder extends Seeder
         }
 
         $user = User::withoutGlobalScope('hospital')->where('email', $row['email'])->first();
-        if ($user && (int) $user->hospital_id !== self::HOSPITAL_ID) {
+        if ($user && $user->hospital_id !== $hospitalId) {
             throw new RuntimeException("{$row['email']} already belongs to another hospital.");
         }
 
@@ -116,7 +118,7 @@ class Hospital10StaffSeeder extends Seeder
         $user->email = $row['email'];
         $user->role = $role;
         $user->department_id = $departmentId;
-        $user->hospital_id = self::HOSPITAL_ID;
+        $user->hospital_id = $hospitalId;
         $user->is_global_admin = false;
         $user->is_active = true;
         $user->email_verified_at = now();

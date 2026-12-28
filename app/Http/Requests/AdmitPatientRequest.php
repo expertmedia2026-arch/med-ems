@@ -16,7 +16,7 @@ class AdmitPatientRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'department_id' => ['required', 'integer', Rule::exists('departments', 'id')->where('has_ward', true)],
+            'department_id' => ['required',  Rule::exists('departments', 'id')->where('has_ward', true)],
             'admission_diagnosis' => ['required', 'string', 'max:1000'],
             'admission_reason' => ['required', 'string', 'max:5000'],
             'initial_treatment_plan' => ['required', 'string', 'max:5000'],

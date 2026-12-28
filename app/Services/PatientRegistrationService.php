@@ -49,7 +49,7 @@ class PatientRegistrationService
             : ' No registration charge is outstanding.';
 
         app(WorkflowNotificationService::class)->billing(
-            (int) $registration['patient']->hospital_id,
+            $registration['patient']->hospital_id,
             'New patient registered',
             $message,
         );

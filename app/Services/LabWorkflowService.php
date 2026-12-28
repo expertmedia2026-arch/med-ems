@@ -6,12 +6,15 @@ use App\Enums\AppointmentStatus;
 use App\Enums\Role;
 use App\Enums\VisitStatus;
 use App\Enums\WorkStatus;
+use App\Mail\LabResultMail;
 use App\Models\HospitalSetting;
-use App\Models\LabTest;
 use App\Models\LabRequest;
+use App\Models\LabTest;
 use App\Models\User;
 use App\Models\Visit;
 use App\Notifications\HospitalActionNotification;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -38,7 +41,7 @@ class LabWorkflowService
      *
      * @param  array<int, int>  $testIds
      */
-    public function requestTests(Visit $visit, array $testIds, int $requestedBy): int
+    public function requestTests(Visit $visit, array $testIds, int|string $requestedBy): int
     {
         return DB::transaction(function () use ($visit, $testIds, $requestedBy) {
             $visit = Visit::query()->lockForUpdate()->findOrFail($visit->id);
@@ -54,7 +57,7 @@ class LabWorkflowService
             if ($new->isNotEmpty()) {
                 $departmentIds = LabTest::query()->whereIn('id', $new)->distinct()->pluck('department_id');
                 app(WorkflowNotificationService::class)->labStaff(
-                    (int) $visit->hospital_id,
+                    $visit->hospital_id,
                     $departmentIds,
                     'A clinician added tests to the laboratory queue.',
                 );
@@ -72,7 +75,7 @@ class LabWorkflowService
      * Doctors see requests they submitted, lab users see requests for their department, and the
      * optional search term is matched against patient identity fields.
      *
-     * @return array{pending: \Illuminate\Contracts\Pagination\LengthAwarePaginator, completed: \Illuminate\Contracts\Pagination\LengthAwarePaginator, canProcess: bool, search: string}
+     * @return array{pending: LengthAwarePaginator, completed: LengthAwarePaginator, canProcess: bool, search: string}
      */
     public function indexData(User $user, string $term): array
     {
@@ -127,7 +130,7 @@ class LabWorkflowService
      * Throws a not-found response when no completed result is visible, and loads the patient and
      * attending doctor for the report.
      *
-     * @return array{visit: Visit, requests: \Illuminate\Database\Eloquent\Collection<int, LabRequest>}
+     * @return array{visit: Visit, requests: Collection<int, LabRequest>}
      */
     public function reportData(Visit $visit, User $user): array
     {
@@ -248,7 +251,7 @@ class LabWorkflowService
         if ($patient->email) {
             try {
                 $labRequest->loadMissing(['test', 'attachments', 'visit.patient']);
-                Mail::to($patient->email)->send(new \App\Mail\LabResultMail(
+                Mail::to($patient->email)->send(new LabResultMail(
                     $labRequest,
                     HospitalSetting::current()->name,
                     (bool) $visit->email_lab_results,
@@ -272,6 +275,6 @@ class LabWorkflowService
     {
         abort_unless($user->hasRole(Role::Admin, Role::Doctor) || ($user->hasRole(Role::Lab)
             && $user->department_id !== null
-            && (int) $user->department_id === (int) $labRequest->test?->department_id), 403);
+            && $user->department_id === $labRequest->test?->department_id), 403);
     }
 }

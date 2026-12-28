@@ -17,7 +17,7 @@ class StaffRosterController extends Controller
     {
         $filters = $request->validate([
             'week' => ['nullable', 'date_format:Y-m-d'],
-            'department' => ['nullable', 'integer', 'exists:departments,id'],
+            'department' => ['nullable',  'exists:departments,id'],
             'search' => ['nullable', 'string', 'max:100'],
         ]);
         if (isset($filters['department'])) {

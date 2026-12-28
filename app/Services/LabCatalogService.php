@@ -2,10 +2,13 @@
 
 namespace App\Services;
 
-use App\Models\LabTest;
-use App\Models\Department;
-use App\Models\User;
 use App\Enums\Role;
+use App\Models\Department;
+use App\Models\LabTest;
+use App\Models\User;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * Supplies laboratory catalog screens and manages department-owned test definitions.
@@ -29,7 +32,7 @@ class LabCatalogService
      * without a department is rejected rather than being shown an unscoped catalog.
      *
      * @param  array<string, mixed>  $filters
-     * @return array{tests: \Illuminate\Contracts\Pagination\LengthAwarePaginator, categories: \Illuminate\Support\Collection, departments: \Illuminate\Database\Eloquent\Collection}
+     * @return array{tests: LengthAwarePaginator, categories: Collection, departments: \Illuminate\Database\Eloquent\Collection}
      */
     public function indexData(array $filters, ?User $user = null): array
     {
@@ -125,11 +128,11 @@ class LabCatalogService
     /**
      * Enforce that a catalog record belongs to an administrator or the laboratory user's department.
      *
-     * @throws \Symfony\Component\HttpKernel\Exception\HttpException When the user cannot manage the test.
+     * @throws HttpException When the user cannot manage the test.
      */
     public function authorizeTest(LabTest $test, User $user): void
     {
-        abort_unless($user->hasRole(Role::Admin) || ($user->hasRole(Role::Lab) && (int) $user->department_id === (int) $test->department_id), 403);
+        abort_unless($user->hasRole(Role::Admin) || ($user->hasRole(Role::Lab) && $user->department_id === $test->department_id), 403);
     }
 
     /**
@@ -139,7 +142,7 @@ class LabCatalogService
      */
     private function authorizeDepartment(array $attributes, User $user): void
     {
-        abort_unless($user->hasRole(Role::Admin) || ($user->hasRole(Role::Lab) && (int) $user->department_id === (int) ($attributes['department_id'] ?? 0)), 403);
+        abort_unless($user->hasRole(Role::Admin) || ($user->hasRole(Role::Lab) && (string) $user->department_id === (string) ($attributes['department_id'] ?? '')), 403);
     }
 
     /**

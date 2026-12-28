@@ -20,7 +20,7 @@ class DrugCatalogService
      *
      * @param  array<string, mixed>  $attributes  Validated catalogue and initial stock attributes.
      */
-    public function create(array $attributes, ?int $userId = null): Drug
+    public function create(array $attributes, int|string|null $userId = null): Drug
     {
         return DB::transaction(function () use ($attributes, $userId) {
             $drug = Drug::create(Arr::except($attributes, ['expiry_date', 'batch_number']) + ['is_active' => true, 'reserved_quantity' => 0]);

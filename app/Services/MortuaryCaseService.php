@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\AdmissionStatus;
+use App\Enums\AppointmentStatus;
 use App\Enums\Role;
 use App\Enums\VisitStatus;
 use App\Models\Admission;
@@ -13,9 +14,11 @@ use App\Models\MortuaryCase;
 use App\Models\Patient;
 use App\Models\User;
 use App\Models\Visit;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * Manages mortuary case intake, custody transitions, audit events, and case-related charges.
@@ -41,7 +44,7 @@ class MortuaryCaseService
         abort_unless($actor->hasRole(Role::Admin, Role::Doctor), 403, 'Only an attending doctor or administrator can record an inpatient death.');
         abort_unless($actor->hasRole(Role::Admin)
             || $admission->attending_doctor_id === $actor->id
-            || ($actor->department_id && (int) $actor->department_id === (int) $admission->department_id),
+            || ($actor->department_id && $actor->department_id === $admission->department_id),
             403, 'Only the attending doctor or a doctor in this ward can record this inpatient death.');
 
         return DB::transaction(function () use ($admission, $data, $actor) {
@@ -131,7 +134,7 @@ class MortuaryCaseService
                 'discharged_by' => $actor->id,
                 'discharged_at' => $actionTime,
             ]);
-            $visit->appointment?->update(['status' => \App\Enums\AppointmentStatus::Completed]);
+            $visit->appointment?->update(['status' => AppointmentStatus::Completed]);
 
             return $case->refresh();
         });
@@ -165,7 +168,7 @@ class MortuaryCaseService
         );
 
         if (! $case->case_number) {
-            $case->update(['case_number' => 'MOR-'.now()->format('Ymd').'-'.str_pad((string) $case->id, 6, '0', STR_PAD_LEFT)]);
+            $case->update(['case_number' => 'MOR-'.now()->format('Ymd').'-'.str_pad((string) ($case->legacy_id ?? $case->id), 6, '0', STR_PAD_LEFT)]);
         }
 
         $invoice = app(BillingService::class)->invoiceFor($visit);
@@ -293,7 +296,7 @@ class MortuaryCaseService
                 'discharged_by' => $doctor->id,
                 'discharged_at' => $actionTime,
             ]);
-            $visit->appointment?->update(['status' => \App\Enums\AppointmentStatus::Completed]);
+            $visit->appointment?->update(['status' => AppointmentStatus::Completed]);
 
             return $case->refresh();
         });
@@ -361,7 +364,7 @@ class MortuaryCaseService
      * patient, visit, staff, and invoice records and uses the model's tenant scope.
      *
      * @param  array<string, mixed>  $filters  Optional search (`q`) and status filters.
-     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
+     * @return LengthAwarePaginator
      */
     public function list(array $filters = [])
     {
@@ -406,6 +409,7 @@ class MortuaryCaseService
                 }
             });
         }
+
         return $case->refresh()->load(['patient', 'visit.doctor', 'visit.admission.department', 'openedBy', 'declaredBy', 'mortuaryTransferApprovedBy', 'receivedBy', 'releasedBy', 'events.actor', 'invoice.items.payment', 'invoice.payments.receiver']);
     }
 
@@ -589,6 +593,7 @@ class MortuaryCaseService
         } elseif ($periods > 0) {
             $case->update(['storage_billed_through' => $cursor->copy()->addSeconds($periods * 86400)]);
         }
+
         return $quantity > 0;
     }
 
@@ -645,6 +650,7 @@ class MortuaryCaseService
         }
         $invoice = $case->visit ? app(BillingService::class)->invoiceFor($case->visit) : Invoice::create(['patient_id' => $case->patient_id]);
         $case->update(['invoice_id' => $invoice->id]);
+
         return $invoice;
     }
 
@@ -668,13 +674,13 @@ class MortuaryCaseService
      */
     private function caseNumber(MortuaryCase $case): string
     {
-        return 'MOR-'.now()->format('Ymd').'-'.str_pad((string) $case->id, 6, '0', STR_PAD_LEFT);
+        return 'MOR-'.now()->format('Ymd').'-'.str_pad((string) ($case->legacy_id ?? $case->id), 6, '0', STR_PAD_LEFT);
     }
 
     /**
      * Restrict case updates to users authorized for mortuary operations.
      *
-     * @throws \Symfony\Component\HttpKernel\Exception\HttpException When the user lacks mortuary access.
+     * @throws HttpException When the user lacks mortuary access.
      */
     private function assertMortuaryStaff(User $staff): void
     {

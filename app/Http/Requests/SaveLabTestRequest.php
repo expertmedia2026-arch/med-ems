@@ -2,8 +2,8 @@
 
 namespace App\Http\Requests;
 
-use App\Models\LabTest;
 use App\Enums\Role;
+use App\Models\LabTest;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -20,7 +20,7 @@ class SaveLabTestRequest extends FormRequest
         $test = $this->route('labTest');
 
         return [
-            'department_id' => ['required', 'integer', 'exists:departments,id'],
+            'department_id' => ['required',  'exists:departments,id'],
             'name' => ['required', 'string', 'max:150', Rule::unique('lab_tests', 'name')->where('department_id', $this->input('department_id'))->ignore($test?->id)],
             'code' => ['nullable', 'string', 'max:20', Rule::unique('lab_tests', 'code')->where('department_id', $this->input('department_id'))->ignore($test?->id)],
             'category' => ['nullable', 'string', 'max:50'],

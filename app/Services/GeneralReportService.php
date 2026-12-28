@@ -58,7 +58,7 @@ class GeneralReportService
         return [
             'filters' => $filters,
             'departments' => $departments,
-            'selectedDepartment' => $departmentId ? $departments->firstWhere('id', (int) $departmentId) : null,
+            'selectedDepartment' => $departmentId ? $departments->firstWhere('id', $departmentId) : null,
             'rangeLabel' => $start->format('d M Y').' – '.$end->format('d M Y'),
             'patientSummary' => [
                 'registered' => Patient::query()->whereBetween('created_at', [$start, $end])->count(),
@@ -196,7 +196,7 @@ class GeneralReportService
             ->map(fn (Collection $rows) => (float) $rows->sum(fn (Payment $payment) => (float) $payment->amount));
 
         return $departments
-            ->when($departmentId, fn (Collection $rows) => $rows->where('id', (int) $departmentId))
+            ->when($departmentId, fn (Collection $rows) => $rows->where('id', $departmentId))
             ->map(fn (Department $department) => [
                 'department' => $department->name,
                 'visits' => (int) ($visits[$department->id] ?? 0),

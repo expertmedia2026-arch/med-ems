@@ -25,7 +25,7 @@ class StoreStandalonePharmacySaleRequest extends FormRequest
             'payment_method' => ['required', Rule::in(['cash', 'pos', 'transfer'])],
             'discount' => ['nullable', 'numeric', 'min:0', 'max:99999999'],
             'items' => ['required', 'array', 'min:1', 'max:100'],
-            'items.*.drug_id' => ['required', 'integer', 'distinct', 'exists:drugs,id'],
+            'items.*.drug_id' => ['required',  'distinct', 'exists:drugs,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100000'],
         ];
     }

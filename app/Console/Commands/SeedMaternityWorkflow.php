@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use Database\Seeders\MaternityWorkflowDemoSeeder;
 use Illuminate\Console\Command;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -30,14 +31,13 @@ class SeedMaternityWorkflow extends Command
             return self::FAILURE;
         }
 
-        $hospitalId = filter_var($this->option('hospital'), FILTER_VALIDATE_INT, [
-            'options' => ['min_range' => 1],
-        ]);
-        if ($hospitalId === false) {
-            $this->error('Provide a positive hospital ID, for example: php artisan maternity:seed-demo --hospital=5');
+        $hospitalId = (string) $this->option('hospital');
+        if ($hospitalId === '' || (! ctype_digit($hospitalId) && ! Str::isUuid($hospitalId))) {
+            $this->error('Provide a positive hospital ID or UUID, for example: php artisan maternity:seed-demo --hospital=<hospital-id>');
 
             return self::FAILURE;
         }
+        $hospitalId = ctype_digit($hospitalId) ? (int) $hospitalId : $hospitalId;
 
         $seeder->hospitalId = $hospitalId;
         $seeder->refreshExisting = (bool) $this->option('refresh');

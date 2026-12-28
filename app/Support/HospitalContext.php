@@ -11,10 +11,10 @@ namespace App\Support;
  */
 class HospitalContext
 {
-    private ?int $hospitalId = null;
+    private int|string|null $hospitalId = null;
 
     /** Return the active tenant ID without attempting to infer one. */
-    public function id(): ?int
+    public function id(): int|string|null
     {
         return $this->hospitalId;
     }
@@ -25,7 +25,7 @@ class HospitalContext
      * Long-running console loops must clear or replace this value between
      * hospitals because the scoped binding lives for the command lifecycle.
      */
-    public function set(?int $hospitalId): void
+    public function set(int|string|null $hospitalId): void
     {
         $this->hospitalId = $hospitalId;
     }

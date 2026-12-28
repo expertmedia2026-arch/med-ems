@@ -7,8 +7,8 @@ use App\Enums\VisitStatus;
 use App\Models\Admission;
 use App\Models\MedicationAdministration;
 use App\Models\Prescription;
-use App\Models\Visit;
 use App\Models\User;
+use App\Models\Visit;
 use App\Notifications\HospitalActionNotification;
 use Illuminate\Support\Collection;
 
@@ -25,11 +25,11 @@ class WorkflowNotificationService
     /**
      * Notify active administrators, accountants, and receptionists about billing work.
      *
-     * @param  int  $hospitalId  Hospital whose billing staff may receive the alert.
+     * @param  int|string  $hospitalId  Hospital whose billing staff may receive the alert.
      * @param  string  $title  Notification title.
      * @param  string  $message  Notification body.
      */
-    public function billing(int $hospitalId, string $title, string $message): void
+    public function billing(int|string $hospitalId, string $title, string $message): void
     {
         $this->notify(
             $this->staff($hospitalId, [Role::Admin, Role::Accountant, Role::Receptionist]),
@@ -52,9 +52,9 @@ class WorkflowNotificationService
      */
     public function nursesFor(Visit $visit, string $title, string $message): void
     {
-        $nurses = $this->staff((int) $visit->hospital_id, [Role::Nurse])
+        $nurses = $this->staff($visit->hospital_id, [Role::Nurse])
             ->loadMissing(['hospital', 'department'])
-            ->filter(fn (User $nurse) => ($visit->department_id !== null && (int) $nurse->department_id === (int) $visit->department_id)
+            ->filter(fn (User $nurse) => ($visit->department_id !== null && $nurse->department_id === $visit->department_id)
                 || $nurse->isCentralVitalsNurse());
 
         $this->notify($nurses, $title, $message, route('triage.index'), 'activity');
@@ -82,8 +82,8 @@ class WorkflowNotificationService
             return;
         }
 
-        $nurses = $this->staff((int) $visit->hospital_id, [Role::Nurse])
-            ->where('department_id', (int) $departmentId);
+        $nurses = $this->staff($visit->hospital_id, [Role::Nurse])
+            ->where('department_id', $departmentId);
 
         $this->notify($nurses, $title, $message, route('nursing.administrations.show', $visit), 'pill');
     }
@@ -125,14 +125,14 @@ class WorkflowNotificationService
         $message = "{$record->nurse?->name} recorded {$outcome} for {$prescription->drug?->display_name}{$dose} for {$patient->full_name} ({$patient->hospital_number}).";
         $title = 'Medication administration recorded';
 
-        $admins = $this->staff((int) $visit->hospital_id, [Role::Admin]);
+        $admins = $this->staff($visit->hospital_id, [Role::Admin]);
         $this->notify($admins, $title, $message, route('nursing.administrations.show', $visit), 'pill');
 
-        $doctors = $this->staff((int) $visit->hospital_id, [Role::Doctor]);
+        $doctors = $this->staff($visit->hospital_id, [Role::Doctor]);
         if ($visit->doctor_id) {
-            $doctors = $doctors->where('id', (int) $visit->doctor_id);
+            $doctors = $doctors->where('id', $visit->doctor_id);
         } elseif ($visit->department_id) {
-            $doctors = $doctors->where('department_id', (int) $visit->department_id);
+            $doctors = $doctors->where('department_id', $visit->department_id);
         } else {
             $doctors = collect();
         }
@@ -156,11 +156,11 @@ class WorkflowNotificationService
      */
     public function doctorsFor(Visit $visit, string $title, string $message): void
     {
-        $doctors = $this->staff((int) $visit->hospital_id, [Role::Doctor]);
+        $doctors = $this->staff($visit->hospital_id, [Role::Doctor]);
         if ($visit->doctor_id) {
-            $doctors = $doctors->where('id', (int) $visit->doctor_id);
+            $doctors = $doctors->where('id', $visit->doctor_id);
         } elseif ($visit->department_id) {
-            $doctors = $doctors->where('department_id', (int) $visit->department_id);
+            $doctors = $doctors->where('department_id', $visit->department_id);
         } else {
             $doctors = collect();
         }
@@ -177,8 +177,8 @@ class WorkflowNotificationService
      */
     public function wardNursesFor(Admission $admission, string $title, string $message): void
     {
-        $nurses = $this->staff((int) $admission->hospital_id, [Role::Nurse])
-            ->where('department_id', (int) $admission->department_id);
+        $nurses = $this->staff($admission->hospital_id, [Role::Nurse])
+            ->where('department_id', $admission->department_id);
 
         $this->notify($nurses, $title, $message, route('admissions.index'), 'activity');
     }
@@ -192,8 +192,8 @@ class WorkflowNotificationService
      */
     public function attendingDoctorFor(Admission $admission, string $title, string $message): void
     {
-        $doctors = $this->staff((int) $admission->hospital_id, [Role::Doctor])
-            ->where('id', (int) $admission->attending_doctor_id);
+        $doctors = $this->staff($admission->hospital_id, [Role::Doctor])
+            ->where('id', $admission->attending_doctor_id);
 
         $this->notify($doctors, $title, $message, route('admissions.index'), 'stethoscope');
     }
@@ -204,11 +204,11 @@ class WorkflowNotificationService
      * Empty department IDs are removed and duplicate IDs collapsed; no message is
      * sent if no eligible department remains.
      *
-     * @param  int  $hospitalId  Hospital whose lab staff may receive the alert.
+     * @param  int|string  $hospitalId  Hospital whose lab staff may receive the alert.
      * @param  iterable<int|string|null>  $departmentIds  Departments responsible for the lab requests.
      * @param  string  $message  Notification body.
      */
-    public function labStaff(int $hospitalId, iterable $departmentIds, string $message): void
+    public function labStaff(int|string $hospitalId, iterable $departmentIds, string $message): void
     {
         $departmentIds = collect($departmentIds)->filter()->unique()->values();
         if ($departmentIds->isEmpty()) {
@@ -230,7 +230,7 @@ class WorkflowNotificationService
      */
     public function pharmacy(Visit $visit, string $message): void
     {
-        $staff = $this->staff((int) $visit->hospital_id, [Role::Admin, Role::Pharmacist, Role::ChiefPharmacist])
+        $staff = $this->staff($visit->hospital_id, [Role::Admin, Role::Pharmacist, Role::ChiefPharmacist])
             ->filter(fn (User $user) => $user->hasRole(Role::Admin, Role::ChiefPharmacist)
                 || ($user->hasRole(Role::Pharmacist) && ! $user->isEmergencyDepartmentStaff()));
 
@@ -240,13 +240,13 @@ class WorkflowNotificationService
     /**
      * Load active users for one hospital and a set of staff roles.
      *
-     * @param  int  $hospitalId  Hospital scope for the recipient query.
+     * @param  int|string  $hospitalId  Hospital scope for the recipient query.
      * @param  array<int, Role>  $roles  Roles permitted to receive the notification.
      * @return Collection<int, User> Active users with departments loaded, or an empty collection for an invalid hospital ID.
      */
-    private function staff(int $hospitalId, array $roles): Collection
+    private function staff(int|string $hospitalId, array $roles): Collection
     {
-        if ($hospitalId <= 0) {
+        if ($hospitalId === '' || (is_numeric($hospitalId) && (int) $hospitalId <= 0)) {
             return collect();
         }
 

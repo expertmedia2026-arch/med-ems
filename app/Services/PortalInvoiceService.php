@@ -72,7 +72,7 @@ class PortalInvoiceService
      * @param  int|null  $patientId  Authenticated portal patient's ID.
      * @param  Invoice  $invoice  Invoice being accessed.
      */
-    public function authorizePatientInvoice(?int $patientId, Invoice $invoice): void
+    public function authorizePatientInvoice(int|string|null $patientId, Invoice $invoice): void
     {
         abort_unless($patientId && $invoice->patient_id === $patientId, 404);
     }
@@ -84,7 +84,7 @@ class PortalInvoiceService
      * @param  int|null  $patientId  Authenticated portal patient's ID.
      * @return Payment Payment with invoice, visit, patient, items, and receiver loaded.
      */
-    public function receiptForPatient(Payment $payment, ?int $patientId): Payment
+    public function receiptForPatient(Payment $payment, int|string|null $patientId): Payment
     {
         $payment->load(['invoice.patient', 'invoice.visit.doctor', 'items', 'receiver']);
         abort_unless($patientId && $payment->invoice->patient_id === $patientId, 404);

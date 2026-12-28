@@ -301,11 +301,11 @@ class DemoWorkflowSeeder extends Seeder
                 }
 
                 if ($item->category === 'lab') {
-                    return in_array((int) $item->billable_id, $completedLabIds, true);
+                    return in_array($item->billable_id, $completedLabIds, true);
                 }
 
                 if ($item->category === 'drug') {
-                    return in_array((int) $item->billable_id, $prescriptionsToPay, true);
+                    return in_array($item->billable_id, $prescriptionsToPay, true);
                 }
 
                 return false;

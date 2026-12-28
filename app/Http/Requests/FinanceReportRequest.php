@@ -27,7 +27,7 @@ class FinanceReportRequest extends FormRequest
             'year' => ['nullable', 'integer', 'between:2000,'.(now()->year + 1)],
             'month' => ['nullable', 'integer', 'between:1,12'],
             'quarter' => ['nullable', 'integer', 'between:1,4'],
-            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'department_id' => ['nullable',  'exists:departments,id'],
             'role' => ['nullable', Rule::in([...$roles, 'online'])],
             'start_date' => ['required_if:period,custom', 'nullable', 'date'],
             'end_date' => ['required_if:period,custom', 'nullable', 'date', 'after_or_equal:start_date'],

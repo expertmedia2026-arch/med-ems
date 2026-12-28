@@ -260,7 +260,7 @@ class MaternityService
     /** Determine whether a staff member may access maternity care for the admission. */
     public function canAccessAdmission(Admission $admission, User $viewer): bool
     {
-        if ((int) $admission->hospital_id !== (int) $viewer->hospital_id) {
+        if ($admission->hospital_id !== $viewer->hospital_id) {
             return false;
         }
 
@@ -270,12 +270,12 @@ class MaternityService
 
         if ($viewer->hasRole(Role::Doctor)
             && ($admission->attending_doctor_id === $viewer->id
-                || ($viewer->department_id && (int) $viewer->department_id === (int) $admission->department_id))) {
+                || ($viewer->department_id && $viewer->department_id === $admission->department_id))) {
             return true;
         }
 
         return $viewer->hasRole(Role::Nurse)
-            && (int) $viewer->department_id === (int) $admission->department_id;
+            && $viewer->department_id === $admission->department_id;
     }
 
     /**

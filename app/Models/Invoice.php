@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\InvoiceStatus;
+use App\Models\Concerns\UsesUuidPrimaryKey;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,13 +13,15 @@ use Illuminate\Support\Str;
 
 class Invoice extends Model
 {
+    use UsesUuidPrimaryKey;
+
     protected $guarded = [];
 
     protected function casts(): array
     {
         return [
-            'status'      => InvoiceStatus::class,
-            'total'       => 'decimal:2',
+            'status' => InvoiceStatus::class,
+            'total' => 'decimal:2',
             'amount_paid' => 'decimal:2',
         ];
     }
@@ -26,7 +29,7 @@ class Invoice extends Model
     protected static function booted(): void
     {
         static::creating(function (Invoice $invoice) {
-            $invoice->invoice_number ??= 'INV-' . now()->format('ymd') . '-' . strtoupper(Str::random(4));
+            $invoice->invoice_number ??= 'INV-'.now()->format('ymd').'-'.strtoupper(Str::random(4));
         });
     }
 
@@ -39,15 +42,15 @@ class Invoice extends Model
     public function recalculate(): void
     {
         $total = (float) $this->items()->sum('total');
-        $paid  = (float) $this->payments()->sum('amount');
+        $paid = (float) $this->payments()->sum('amount');
 
         $this->update([
-            'total'       => $total,
+            'total' => $total,
             'amount_paid' => $paid,
             'status' => match (true) {
                 $total <= 0, $paid >= $total => InvoiceStatus::Paid,
-                $paid <= 0   => InvoiceStatus::Unpaid,
-                default  => InvoiceStatus::Partial,
+                $paid <= 0 => InvoiceStatus::Unpaid,
+                default => InvoiceStatus::Partial,
             },
         ]);
     }

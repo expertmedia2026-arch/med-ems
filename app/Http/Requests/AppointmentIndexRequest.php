@@ -17,10 +17,10 @@ class AppointmentIndexRequest extends FormRequest
     {
         return [
             'date' => ['nullable', 'date'],
-            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'department_id' => ['nullable',  'exists:departments,id'],
             'doctor_id' => [
                 'nullable',
-                'integer',
+
                 Rule::exists('users', 'id')->where('role', Role::Doctor->value),
             ],
             'hospital_number' => ['nullable', 'string', 'max:50'],

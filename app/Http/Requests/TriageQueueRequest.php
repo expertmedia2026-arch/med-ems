@@ -15,7 +15,7 @@ class TriageQueueRequest extends FormRequest
     {
         return [
             'q' => ['nullable', 'string', 'max:100'],
-            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'department_id' => ['nullable',  'exists:departments,id'],
         ];
     }
 }

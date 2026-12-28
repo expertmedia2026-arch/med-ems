@@ -18,7 +18,7 @@ Artisan::command('pharmacy:expire-stock-reservations', function (DrugInventorySe
     $context = app(HospitalContext::class);
     $count = 0;
     foreach (Hospital::where('is_active', true)->get() as $hospital) {
-        $context->set((int) $hospital->id);
+        $context->set($hospital->id);
         $count += $inventory->expireReservations();
     }
     $context->set(null);
@@ -33,7 +33,7 @@ Artisan::command('mortuary:accrue-storage', function (MortuaryCaseService $mortu
     $context = app(HospitalContext::class);
     $count = 0;
     foreach (Hospital::where('is_active', true)->get() as $hospital) {
-        $context->set((int) $hospital->id);
+        $context->set($hospital->id);
         $count += $mortuary->accrueStorageCharges();
     }
     $context->set(null);

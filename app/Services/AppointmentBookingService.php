@@ -23,7 +23,7 @@ use Illuminate\Validation\ValidationException;
 class AppointmentBookingService
 {
     /** List active doctors, optionally narrowed to one department, with their department relation. */
-    public function doctorsForDepartment(?int $departmentId = null): Collection
+    public function doctorsForDepartment(int|string|null $departmentId = null): Collection
     {
         return User::ofRole(Role::Doctor)
             ->where('is_active', true)
@@ -51,7 +51,7 @@ class AppointmentBookingService
      *
      * @return array<string, mixed> Appointments, reassignment choices, consultation types, and staff filters.
      */
-    public function indexData(Carbon $date, User $user, ?int $doctorId = null, ?string $hospitalNumber = null, ?int $departmentId = null): array
+    public function indexData(Carbon $date, User $user, int|string|null $doctorId = null, ?string $hospitalNumber = null, int|string|null $departmentId = null): array
     {
         $appointments = Appointment::with([
             'patient', 'doctor.department', 'labTests',
@@ -77,7 +77,7 @@ class AppointmentBookingService
 
             return [$appointment->id => $isReassignable && $departmentId
                 ? $activeDoctors->filter(fn (User $doctor) => $doctor->id !== $appointment->doctor_id
-                    && (int) $doctor->department_id === (int) $departmentId
+                    && (string) $doctor->department_id === (string) $departmentId
                     && in_array($doctor->id, $availableDoctorIds, true))->values()
                 : collect()];
         });
@@ -103,7 +103,7 @@ class AppointmentBookingService
      * duplicate patient/doctor/date bookings are rejected. The caller must authorize the actor;
      * their ID is recorded in the reassignment history.
      */
-    public function reassignDoctor(Appointment $appointment, int $doctorId, User $actor, string $reason): Appointment
+    public function reassignDoctor(Appointment $appointment, int|string $doctorId, User $actor, string $reason): Appointment
     {
         return DB::transaction(function () use ($appointment, $doctorId, $actor, $reason) {
             $appointment = Appointment::query()->lockForUpdate()->findOrFail($appointment->id);
@@ -119,7 +119,7 @@ class AppointmentBookingService
                 throw ValidationException::withMessages(['doctor_id' => 'Choose an active doctor.']);
             }
 
-            if (! $appointment->doctor || (int) $appointment->doctor->department_id !== (int) $newDoctor->department_id) {
+            if (! $appointment->doctor || $appointment->doctor->department_id !== $newDoctor->department_id) {
                 throw ValidationException::withMessages(['doctor_id' => 'Choose an active doctor in the same department.']);
             }
 
@@ -181,7 +181,7 @@ class AppointmentBookingService
     /**
      * Build staff booking controls, including patients, active doctors, departments, and availability.
      *
-     * @param array<string, mixed> $query Optional department and patient selector values from the URL.
+     * @param  array<string, mixed>  $query  Optional department and patient selector values from the URL.
      * @return array<string, mixed> Form option collections and current selector values.
      */
     public function formData(array $query): array
@@ -237,15 +237,15 @@ class AppointmentBookingService
      * Query selections are normalized; appointment type defaults to consultation, while available
      * tests and the configured maximum booking date are returned for both booking types.
      *
-     * @param array<string, mixed> $query Optional type, date, department, and doctor selector values.
+     * @param  array<string, mixed>  $query  Optional type, date, department, and doctor selector values.
      * @return array<string, mixed> Normalized selections, scheduling options, and catalogue data.
      */
     public function portalFormData(array $query): array
     {
         $type = ($query['type'] ?? null) === 'lab' ? 'lab' : 'consultation';
         $date = filled($query['date'] ?? null) ? Carbon::parse($query['date'])->startOfDay() : null;
-        $departmentId = (int) ($query['department_id'] ?? 0) ?: null;
-        $doctorId = (int) ($query['doctor_id'] ?? 0) ?: null;
+        $departmentId = $query['department_id'] ?? null;
+        $doctorId = $query['doctor_id'] ?? null;
         $doctors = User::ofRole(Role::Doctor)->where('is_active', true)->with('department')->orderBy('name')->get();
         $departments = Department::whereHas('users', fn ($builder) => $builder->where('role', Role::Doctor->value)->where('is_active', true))
             ->orderBy('name')->get();
@@ -292,9 +292,9 @@ class AppointmentBookingService
      *
      * Sends appointment notifications after creating the record.
      *
-     * @param array<string, mixed> $data Validated hospital number, doctor, date, and optional reason.
+     * @param  array<string, mixed>  $data  Validated hospital number, doctor, date, and optional reason.
      */
-    public function bookForStaff(array $data, int $createdBy): Appointment
+    public function bookForStaff(array $data, int|string $createdBy): Appointment
     {
         $patient = Patient::where('hospital_number', $data['hospital_number'])->firstOrFail();
         $when = Carbon::parse($data['appointment_date'])->startOfDay();
@@ -361,10 +361,10 @@ class AppointmentBookingService
      * Availability, duplicate, and upcoming-booking-limit failures are returned in the result payload
      * rather than thrown; successful bookings trigger doctor/patient notifications.
      *
-     * @param array<string, mixed> $data Validated booking type, doctor/date or slot, tests, and optional reason.
+     * @param  array<string, mixed>  $data  Validated booking type, doctor/date or slot, tests, and optional reason.
      * @return array{appointment: Appointment|null, type: string, when: Carbon, error: string|null, field: string}
      */
-    public function bookForPatient(Patient $patient, array $data, int $createdBy): array
+    public function bookForPatient(Patient $patient, array $data, int|string $createdBy): array
     {
         $type = $data['type'];
         $when = $type === 'consultation'
@@ -479,7 +479,7 @@ class AppointmentBookingService
      *
      * @return Collection<int, Carbon>
      */
-    public function availableSlots(string $type, Carbon $date, ?int $doctorId): Collection
+    public function availableSlots(string $type, Carbon $date, int|string|null $doctorId): Collection
     {
         $cfg = config('hms.booking');
 

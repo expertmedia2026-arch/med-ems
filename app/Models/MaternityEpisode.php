@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UsesUuidPrimaryKey;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -14,6 +15,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class MaternityEpisode extends Model
 {
+    use UsesUuidPrimaryKey;
+
     protected $guarded = [];
 
     /** Cast timestamps and optional historical supply answers for safe rendering and comparisons. */

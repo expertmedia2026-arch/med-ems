@@ -6,6 +6,8 @@ use App\Enums\Role;
 use App\Models\Department;
 use App\Models\DepartmentInventoryItem;
 use App\Models\User;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -17,9 +19,9 @@ class DepartmentInventoryService
      * Build the inventory listing for an administrator or department-bound laboratory staff member.
      * Laboratory staff are restricted to their assigned department; administrators may filter by one.
      *
-     * @return array{items: \Illuminate\Contracts\Pagination\LengthAwarePaginator, departments: \Illuminate\Database\Eloquent\Collection, selectedDepartmentId: int|null}
+     * @return array{items: LengthAwarePaginator, departments: Collection, selectedDepartmentId: int|null}
      */
-    public function indexData(User $user, ?int $departmentId = null): array
+    public function indexData(User $user, int|string|null $departmentId = null): array
     {
         abort_if($user->hasRole(Role::Lab) && ! $user->department_id, 403, 'Assign this staff member to a department first.');
 
@@ -41,11 +43,11 @@ class DepartmentInventoryService
     /**
      * Create an inventory item and, when nonzero, its opening-balance movement atomically.
      *
-     * @param array<string, mixed> $data Validated department, item, unit, threshold, and optional opening quantity.
+     * @param  array<string, mixed>  $data  Validated department, item, unit, threshold, and optional opening quantity.
      */
     public function create(array $data, User $user): DepartmentInventoryItem
     {
-        $this->authorizeDepartment((int) $data['department_id'], $user);
+        $this->authorizeDepartment($data['department_id'], $user);
 
         return DB::transaction(function () use ($data, $user) {
             $opening = (float) ($data['opening_quantity'] ?? 0);
@@ -78,11 +80,11 @@ class DepartmentInventoryService
      * The item balance and audit movement are committed together; admins may act for any
      * department, while laboratory staff may only act in their assigned department.
      *
-     * @param array<string, mixed> $data Validated quantity and optional reference/note.
+     * @param  array<string, mixed>  $data  Validated quantity and optional reference/note.
      */
     public function recordMovement(DepartmentInventoryItem $item, array $data, User $user, bool $restock): DepartmentInventoryItem
     {
-        $this->authorizeDepartment((int) $item->department_id, $user);
+        $this->authorizeDepartment($item->department_id, $user);
 
         return DB::transaction(function () use ($item, $data, $user, $restock) {
             $item = DepartmentInventoryItem::query()->lockForUpdate()->findOrFail($item->id);
@@ -105,8 +107,8 @@ class DepartmentInventoryService
     }
 
     /** Restrict inventory mutations to administrators or laboratory staff in the item department. */
-    private function authorizeDepartment(int $departmentId, User $user): void
+    private function authorizeDepartment(int|string $departmentId, User $user): void
     {
-        abort_unless($user->hasRole(Role::Admin) || ($user->hasRole(Role::Lab) && (int) $user->department_id === $departmentId), 403);
+        abort_unless($user->hasRole(Role::Admin) || ($user->hasRole(Role::Lab) && $user->department_id === $departmentId), 403);
     }
 }

@@ -8,8 +8,8 @@ use App\Http\Requests\ReassignAppointmentRequest;
 use App\Http\Requests\StoreAppointmentRequest;
 use App\Models\Appointment;
 use App\Services\AppointmentBookingService;
-use Illuminate\Support\Carbon;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Carbon;
 
 /**
  * Handles staff appointment screens and delegates booking operations to the appointment service.
@@ -78,7 +78,7 @@ class AppointmentController extends Controller
     {
         $appointment = $appointments->reassignDoctor(
             $appointment,
-            (int) $request->validated('doctor_id'),
+            $request->validated('doctor_id'),
             $request->user(),
             $request->validated('reason'),
         );

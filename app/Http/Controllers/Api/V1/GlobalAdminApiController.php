@@ -171,7 +171,7 @@ class GlobalAdminApiController extends Controller
     ): UserResource {
         abort_unless($user->is_global_admin && $user->hospital_id === null, 404);
         abort_if(
-            (int) $request->user()->id === (int) $user->id && ! $request->boolean('is_active'),
+            $request->user()->id === $user->id && ! $request->boolean('is_active'),
             422,
             'You cannot deactivate your own platform admin account.',
         );

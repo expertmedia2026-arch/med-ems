@@ -109,7 +109,7 @@ class AdmissionService
         $canManage = $viewer->hasRole(Role::Admin) || ($viewer->hasRole(Role::Doctor) && $this->doctorCanAttend($admission, $viewer));
         $canPrescribe = $viewer->hasRole(Role::Doctor) && $this->doctorCanAttend($admission, $viewer);
         $canRecordCare = $viewer->hasRole(Role::Admin)
-            || ($viewer->hasRole(Role::Nurse) && (int) $viewer->department_id === (int) $admission->department_id)
+            || ($viewer->hasRole(Role::Nurse) && $viewer->department_id === $admission->department_id)
             || ($viewer->hasRole(Role::Doctor) && $this->doctorCanAttend($admission, $viewer));
 
         $prescriptionFulfillmentMode = HospitalSetting::current()->prescription_fulfillment_mode ?? 'in_house';
@@ -156,7 +156,7 @@ class AdmissionService
                 'initial_treatment_plan' => $data['initial_treatment_plan'],
                 'expected_discharge_date' => $data['expected_discharge_date'] ?? null,
             ]);
-            $admission->update(['admission_number' => 'ADM-'.now()->format('Ymd').'-'.str_pad((string) $admission->id, 6, '0', STR_PAD_LEFT)]);
+            $admission->update(['admission_number' => 'ADM-'.now()->format('Ymd').'-'.str_pad((string) ($admission->legacy_id ?? $admission->id), 6, '0', STR_PAD_LEFT)]);
             $visit->surgeryBookings()->whereNull('admission_id')->update(['admission_id' => $admission->id]);
 
             $visit->update([
@@ -249,7 +249,7 @@ class AdmissionService
             "{$admission->patient->full_name} ({$admission->patient->hospital_number}) has been discharged from the ward.",
         );
         app(WorkflowNotificationService::class)->billing(
-            (int) $admission->hospital_id,
+            $admission->hospital_id,
             'Discharge completed',
             "{$admission->patient->full_name} ({$admission->patient->hospital_number}) was discharged. Review any outstanding invoice balance.",
         );
@@ -395,7 +395,7 @@ class AdmissionService
             return;
         }
 
-        abort_unless($viewer->hasRole(Role::Nurse) && (int) $viewer->department_id === (int) $admission->department_id,
+        abort_unless($viewer->hasRole(Role::Nurse) && $viewer->department_id === $admission->department_id,
             403, 'Only the attending doctor, a doctor in this ward department, or a nurse assigned to this ward can access the admission.');
     }
 
@@ -411,7 +411,7 @@ class AdmissionService
     private function doctorCanAttend(Admission $admission, User $doctor): bool
     {
         return $admission->attending_doctor_id === $doctor->id
-            || ($doctor->department_id && (int) $doctor->department_id === (int) $admission->department_id);
+            || ($doctor->department_id && $doctor->department_id === $admission->department_id);
     }
 
     /** Require nurses to have a department assignment before using department-scoped admission lists. */

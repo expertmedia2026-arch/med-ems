@@ -17,7 +17,7 @@ class StoreAppointmentRequest extends FormRequest
     {
         return [
             'hospital_number' => ['required', 'exists:patients,hospital_number'],
-            'department_id' => ['required', 'integer', 'exists:departments,id'],
+            'department_id' => ['required',  'exists:departments,id'],
             'doctor_id' => [
                 'required',
                 Rule::exists('users', 'id')->where('role', Role::Doctor->value)

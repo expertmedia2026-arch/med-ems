@@ -21,7 +21,7 @@ class DepartmentInventoryController extends Controller
         abort_unless($request->user()->hasRole('admin', 'lab'), 403);
         abort_if($request->user()->hasRole('lab') && ! $request->user()->department_id, 403, 'Assign this staff member to a department first.');
 
-        return view('lab.inventory.index', $inventory->indexData($request->user(), $request->integer('department_id') ?: null));
+        return view('lab.inventory.index', $inventory->indexData($request->user(), $request->input('department_id') ?: null));
     }
 
     /**

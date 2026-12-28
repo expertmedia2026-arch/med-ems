@@ -43,7 +43,7 @@ class SaaSMultiHospitalSeeder extends Seeder
                         ['name' => $hospitalData['name'], 'is_active' => true],
                     );
 
-                    $context->set((int) $hospital->id);
+                    $context->set($hospital->id);
                     HospitalSetting::updateOrCreate(
                         ['hospital_id' => $hospital->id],
                         [
@@ -219,11 +219,11 @@ class SaaSMultiHospitalSeeder extends Seeder
         }
     }
 
-    private function user(string $email, string $name, Role $role, int $departmentId): User
+    private function user(string $email, string $name, Role $role, int|string $departmentId): User
     {
         $hospitalId = app(HospitalContext::class)->id();
         $user = User::withoutGlobalScope('hospital')->where('email', $email)->first();
-        if ($user && (int) $user->hospital_id !== $hospitalId) {
+        if ($user && $user->hospital_id !== $hospitalId) {
             throw new RuntimeException("{$email} is already assigned to another hospital.");
         }
 

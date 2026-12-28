@@ -22,7 +22,7 @@ class PaystackWebhookController extends Controller
         if ($reference) {
             $attempt = OnlinePayment::withoutGlobalScope('hospital')->where('reference', $reference)->first();
             if ($attempt) {
-                $context->set((int) $attempt->hospital_id);
+                $context->set($attempt->hospital_id);
             }
         }
 

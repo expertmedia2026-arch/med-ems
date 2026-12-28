@@ -31,7 +31,7 @@ class AdmissionCareChartService
      * Administrators, ward nurses, and authorized ward doctors may use this on an active admission;
      * the admission lock keeps the chart entry and any invoice line in the same transaction.
      *
-     * @param array<string, mixed> $data Validated reading, units, and reading type.
+     * @param  array<string, mixed>  $data  Validated reading, units, and reading type.
      */
     public function recordSugar(Admission $admission, array $data, User $actor): AdmissionSugarCheck
     {
@@ -68,7 +68,7 @@ class AdmissionCareChartService
      * Only authorized staff may add entries to an active admission. The chart entry is written
      * transactionally with its admission lock; this method does not create a fluid charge.
      *
-     * @param array<string, mixed> $data Validated flow, amount, route/output, and optional prescription ID.
+     * @param  array<string, mixed>  $data  Validated flow, amount, route/output, and optional prescription ID.
      */
     public function recordFluid(Admission $admission, array $data, User $actor): AdmissionFluidEntry
     {
@@ -107,7 +107,7 @@ class AdmissionCareChartService
      * The active admission row, administration, and any charge are handled in one transaction;
      * role and ward-scope checks run before recording.
      *
-     * @param array<string, mixed> $data Validated oxygen flow/concentration and administration details.
+     * @param  array<string, mixed>  $data  Validated oxygen flow/concentration and administration details.
      */
     public function recordOxygen(Admission $admission, array $data, User $actor): AdmissionOxygenAdministration
     {
@@ -143,7 +143,7 @@ class AdmissionCareChartService
      * The use number and invoice line are created under the active admission's transaction lock,
      * preventing concurrent chart entries from sharing a block number.
      *
-     * @param array<string, mixed> $data Validated treatment details for the nebulizer session.
+     * @param  array<string, mixed>  $data  Validated treatment details for the nebulizer session.
      */
     public function recordNebulizerUse(Admission $admission, array $data, User $actor): AdmissionNebulizerUse
     {
@@ -232,7 +232,7 @@ class AdmissionCareChartService
      * The prescription must belong to this admission, be paid and fulfilled by pharmacy, and the
      * block must have capacity. The entry and block checks are protected by a transaction and locks.
      *
-     * @param array<string, mixed> $data Validated prescription ID and optional bottle label.
+     * @param  array<string, mixed>  $data  Validated prescription ID and optional bottle label.
      */
     public function recordInsulinMachineUse(Admission $admission, array $data, User $actor): AdmissionInsulinMachineUse
     {
@@ -250,7 +250,7 @@ class AdmissionCareChartService
             abort_unless($prescription->visit_id === $admission->visit_id, 422, 'Choose an insulin prescription linked to this admission.');
             abort_unless(str_contains(strtolower($prescription->drug->display_name), 'insulin'), 422, 'Choose an insulin prescription.');
             abort_unless($prescription->is_paid, 422, 'Pay the insulin prescription before opening a bottle.');
-            abort_unless($prescription->status === \App\Enums\WorkStatus::Completed && $prescription->stockReservation?->status === 'fulfilled', 422, 'Pharmacy must dispense this insulin before a bottle can be opened.');
+            abort_unless($prescription->status === WorkStatus::Completed && $prescription->stockReservation?->status === 'fulfilled', 422, 'Pharmacy must dispense this insulin before a bottle can be opened.');
 
             return $block->uses()->create([
                 'admission_id' => $admission->id,
@@ -268,8 +268,8 @@ class AdmissionCareChartService
      * Only an authorized clinician may complete this for an active admission. The DAMA record,
      * witness metadata, admission discharge, and linked visit closure are committed together.
      *
-     * @param array<string, mixed> $data Validated representative, reason, explained risks, and follow-up details.
-     * @param array<int, array{name:string,image:UploadedFile}> $witnesses Validated witness names and image uploads.
+     * @param  array<string, mixed>  $data  Validated representative, reason, explained risks, and follow-up details.
+     * @param  array<int, array{name:string,image:UploadedFile}>  $witnesses  Validated witness names and image uploads.
      */
     public function dischargeDama(Admission $admission, array $data, array $witnesses, User $actor): AdmissionDamaRecord
     {
@@ -321,10 +321,10 @@ class AdmissionCareChartService
             return;
         }
         if ($actor->hasRole(Role::Nurse)) {
-            abort_unless((int) $actor->department_id === (int) $admission->department_id, 403);
+            abort_unless($actor->department_id === $admission->department_id, 403);
         }
         if ($actor->hasRole(Role::Doctor)) {
-            abort_unless($admission->attending_doctor_id === $actor->id || (int) $actor->department_id === (int) $admission->department_id, 403);
+            abort_unless($admission->attending_doctor_id === $actor->id || $actor->department_id === $admission->department_id, 403);
         }
     }
 
@@ -332,7 +332,7 @@ class AdmissionCareChartService
     private function authorizeClinician(Admission $admission, User $actor): void
     {
         abort_unless($actor->hasRole(Role::Admin) || ($actor->hasRole(Role::Doctor)
-            && ($admission->attending_doctor_id === $actor->id || (int) $actor->department_id === (int) $admission->department_id)), 403);
+            && ($admission->attending_doctor_id === $actor->id || $actor->department_id === $admission->department_id)), 403);
     }
 
     /** Reject chart updates after the admission has left active status. */

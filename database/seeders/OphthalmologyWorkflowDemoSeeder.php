@@ -90,7 +90,7 @@ class OphthalmologyWorkflowDemoSeeder extends Seeder
 
         $context = app(HospitalContext::class);
         $previousHospitalId = $context->id();
-        $context->set((int) $hospital->id);
+        $context->set($hospital->id);
 
         try {
             if (Visit::query()->where('clinical_notes', 'like', '%'.self::MARKER.'%')->exists()) {

@@ -2,21 +2,25 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UsesUuidPrimaryKey;
+use App\Services\WorkflowNotificationService;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
-use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Support\Facades\DB;
 
 class InvoiceItem extends Model
 {
+    use UsesUuidPrimaryKey;
+
     protected $guarded = [];
 
     protected function casts(): array
     {
         return [
             'unit_price' => 'decimal:2',
-            'total'      => 'decimal:2',
+            'total' => 'decimal:2',
         ];
     }
 
@@ -37,8 +41,8 @@ class InvoiceItem extends Model
                     return;
                 }
 
-                app(\App\Services\WorkflowNotificationService::class)->billing(
-                    (int) $invoice->hospital_id,
+                app(WorkflowNotificationService::class)->billing(
+                    $invoice->hospital_id,
                     'New charge awaiting payment',
                     "A {$item->descriptionForBilling()} charge for {$patient->full_name} ({$patient->hospital_number}) was added to Billing.",
                 );

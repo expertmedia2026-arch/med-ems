@@ -173,7 +173,7 @@ class GlobalAdminHospitalService
                     'facility_type' => $data['facility_type'] ?? 'hospital',
                     'is_active' => true,
                 ]);
-                $this->context->set((int) $hospital->id);
+                $this->context->set($hospital->id);
 
                 $enabledModules = ($data['facility_type'] ?? 'hospital') === 'standalone_pharmacy'
                     ? ['pharmacy', 'finance_reports', 'staff_roster']
@@ -241,7 +241,7 @@ class GlobalAdminHospitalService
         $previousHospitalId = $this->context->id();
 
         try {
-            $this->context->set((int) $hospital->id);
+            $this->context->set($hospital->id);
 
             return $this->createHospitalAdministrator($hospital, [
                 'admin_name' => $data['name'],
@@ -292,7 +292,7 @@ class GlobalAdminHospitalService
         $previousHospitalId = $this->context->id();
 
         try {
-            $this->context->set((int) $hospital->id);
+            $this->context->set($hospital->id);
 
             DB::transaction(function () use ($data, $hospital): void {
                 $enabledModules = $data['modules'] ?? [];

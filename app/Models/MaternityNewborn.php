@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UsesUuidPrimaryKey;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -13,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class MaternityNewborn extends Model
 {
+    use UsesUuidPrimaryKey;
+
     protected $guarded = [];
 
     /** Present birth dates as date objects while leaving the clinical record time zone independent. */

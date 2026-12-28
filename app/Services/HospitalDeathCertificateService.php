@@ -34,7 +34,7 @@ class HospitalDeathCertificateService
             abort_unless($admission->status === AdmissionStatus::Deceased, 422, 'A hospital death certificate can only be issued for a deceased inpatient.');
             abort_unless($issuer->hasRole(Role::Doctor)
                 && ($admission->attending_doctor_id === $issuer->id
-                    || ($issuer->department_id && (int) $issuer->department_id === (int) $admission->department_id)),
+                    || ($issuer->department_id && $issuer->department_id === $admission->department_id)),
                 403, 'Only a doctor assigned to this ward can issue the hospital death certificate.');
 
             $case = MortuaryCase::query()->lockForUpdate()->where('visit_id', $admission->visit_id)->firstOrFail();
@@ -43,7 +43,7 @@ class HospitalDeathCertificateService
 
             $issuedAt = now();
             $case->update([
-                'death_certificate_number' => 'HDC-'.$issuedAt->format('Ymd').'-'.str_pad((string) $case->id, 6, '0', STR_PAD_LEFT),
+                'death_certificate_number' => 'HDC-'.$issuedAt->format('Ymd').'-'.str_pad((string) ($case->legacy_id ?? $case->id), 6, '0', STR_PAD_LEFT),
                 'death_certificate_issued_at' => $issuedAt,
                 'death_certificate_issued_by' => $issuer->id,
                 'death_certificate_issuer_name' => $issuer->name,
@@ -88,7 +88,7 @@ class HospitalDeathCertificateService
 
             $issuedAt = now();
             $case->update([
-                'death_certificate_number' => 'HDC-'.$issuedAt->format('Ymd').'-'.str_pad((string) $case->id, 6, '0', STR_PAD_LEFT),
+                'death_certificate_number' => 'HDC-'.$issuedAt->format('Ymd').'-'.str_pad((string) ($case->legacy_id ?? $case->id), 6, '0', STR_PAD_LEFT),
                 'death_certificate_issued_at' => $issuedAt,
                 'death_certificate_issued_by' => $issuer->id,
                 'death_certificate_issuer_name' => $issuer->name,

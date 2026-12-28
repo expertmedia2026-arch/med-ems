@@ -197,7 +197,7 @@ class AdmissionController extends Controller
         $data = $request->validate([
             'flow' => ['required', Rule::in(['intake', 'output'])],
             'route_or_output' => ['required', Rule::in(['oral', 'subcutaneous', 'gastric', 'drip', 'rectal', 'IV', 'IP', 'urine', 'aspiration', 'vomit', 'NG', 'bowels', 'other'])],
-            'prescription_id' => ['required_if:flow,intake', 'nullable', 'integer', 'exists:prescriptions,id'],
+            'prescription_id' => ['required_if:flow,intake', 'nullable',  'exists:prescriptions,id'],
             'quantity_ml' => ['required', 'integer', 'min:1', 'max:100000'],
             'drops_per_minute' => ['nullable', 'integer', 'min:1', 'max:300'],
         ]);
@@ -256,7 +256,7 @@ class AdmissionController extends Controller
     public function recordInsulinMachineUse(Request $request, Admission $admission, AdmissionCareChartService $charts)
     {
         $data = $request->validate([
-            'prescription_id' => ['required', 'integer', 'exists:prescriptions,id'],
+            'prescription_id' => ['required',  'exists:prescriptions,id'],
             'bottle_label' => ['nullable', 'string', 'max:100'],
         ]);
         $use = $charts->recordInsulinMachineUse($admission, $data, $request->user());
@@ -304,7 +304,7 @@ class AdmissionController extends Controller
     /**
      * Applies admission access checks and streams a locally stored witness image for the DAMA record.
      */
-    public function damaWitness(Request $request, Admission $admission, int $witness)
+    public function damaWitness(Request $request, Admission $admission, int|string $witness)
     {
         app(AdmissionService::class)->showData($admission, $request->user());
         $image = $admission->damaRecord()->firstOrFail()->witnesses()->findOrFail($witness);

@@ -23,7 +23,7 @@ class SaveDepartmentRequest extends FormRequest
             'name' => ['required', 'string', 'max:120', Rule::unique('departments', 'name')->ignore($department?->id)],
             'description' => ['nullable', 'string', 'max:500'],
             'has_ward' => ['required', 'boolean'],
-            'hod_id' => ['nullable', 'integer', 'exists:users,id', Rule::unique('departments', 'hod_id')->ignore($department?->id)],
+            'hod_id' => ['nullable',  'exists:users,id', Rule::unique('departments', 'hod_id')->ignore($department?->id)],
         ];
     }
 

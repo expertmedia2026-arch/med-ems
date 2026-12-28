@@ -19,7 +19,7 @@ class SaveConsultationTypeRequest extends FormRequest
         $consultationType = $this->route('consultation_type');
 
         return [
-            'department_id' => ['required', 'integer', 'exists:departments,id'],
+            'department_id' => ['required',  'exists:departments,id'],
             'name' => ['required', 'string', 'max:150', Rule::unique('consultation_types', 'name')
                 ->where('department_id', $this->input('department_id'))->ignore($consultationType?->id)],
             'description' => ['nullable', 'string', 'max:500'],
