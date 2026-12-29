@@ -294,8 +294,16 @@ class HospitalRecordSyncService
     public function snapshot(string $table, array $attributes): array
     {
         $allowed = $this->records()[$table] ?? [];
+        $snapshot = array_intersect_key($attributes, array_flip($allowed));
 
-        return array_intersect_key($attributes, array_flip($allowed));
+        if ($table === 'platform_remittances' && ! empty($snapshot['recorded_by'])) {
+            $recorder = DB::table('users')->where('id', $snapshot['recorded_by'])->first(['hospital_id']);
+            if (! $recorder || (string) $recorder->hospital_id !== (string) ($attributes['hospital_id'] ?? '')) {
+                $snapshot['recorded_by'] = null;
+            }
+        }
+
+        return $snapshot;
     }
 
     /** @param array<string, mixed> $row @return array<string, string> */

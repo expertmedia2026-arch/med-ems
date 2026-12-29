@@ -57,12 +57,14 @@ class HospitalTransferService
             }
 
             if ($table === 'users') {
-                $query->where('is_global_admin', false);
+                $query->where('is_global_admin', false)->where('is_platform_super_admin', false);
             }
 
             $rowsByTable[$table] = $query->orderBy('id')->get()->map(fn (object $row): array => (array) $row)->all();
             $rowCounts[$table] = count($rowsByTable[$table]);
         }
+
+        $rowsByTable = $this->sanitizeMissingNullableTenantReferences($rowsByTable);
 
         if ($rowCounts['hospitals'] !== 1) {
             throw new RuntimeException('The export must contain exactly one hospital.');
@@ -163,10 +165,17 @@ class HospitalTransferService
 
             foreach ($deferredRows as [$table, $id, $column, $value, $parentTable, $localColumns, $parentColumns]) {
                 if (! $this->foreignRowExists($parentTable, $localColumns, $parentColumns, [$value])) {
-                    throw new RuntimeException("Import cannot resolve [{$table}.{$column}] because its parent row is absent.");
+                    DB::table($table)->where('id', $id)->update([$column => null]);
+                } else {
+                    DB::table($table)->where('id', $id)->update([$column => $value]);
                 }
 
-                DB::table($table)->where('id', $id)->update([$column => $value]);
+                $actualRow = DB::table($table)->where('id', $id)->first();
+                if ($actualRow && $table === 'patients') {
+                    $this->recordPatientSyncBaseline($hospitalId, (array) $actualRow);
+                } elseif ($actualRow && isset(config('offline_sync.records')[$table])) {
+                    $this->recordHospitalRecordBaseline($hospitalId, $table, (array) $actualRow);
+                }
             }
         });
 
@@ -192,9 +201,19 @@ class HospitalTransferService
 
         foreach ($tenantTables as $table) {
             $dependencies[$table] = [];
+            $nullableColumns = collect(Schema::getColumns($table))
+                ->filter(fn (array $column): bool => $column['nullable'])
+                ->pluck('name')
+                ->all();
 
             foreach ($this->foreignKeys($table) as $foreignKey) {
                 $parentTable = $foreignKey['foreign_table'];
+                $optionalSingleColumnForeignKey = count($foreignKey['columns']) === 1
+                    && in_array($foreignKey['columns'][0], $nullableColumns, true);
+                if ($optionalSingleColumnForeignKey) {
+                    continue;
+                }
+
                 if ($parentTable !== $table && in_array($parentTable, $tenantTables, true)) {
                     $dependencies[$table][$parentTable] = true;
                 }
@@ -237,6 +256,55 @@ class HospitalTransferService
     private function foreignKeys(string $table): array
     {
         return Schema::getForeignKeys($table);
+    }
+
+    /**
+     * @param  array<string, list<array<string, mixed>>>  $rowsByTable
+     * @return array<string, list<array<string, mixed>>>
+     */
+    private function sanitizeMissingNullableTenantReferences(array $rowsByTable): array
+    {
+        foreach ($rowsByTable as $table => &$rows) {
+            $nullableColumns = collect(Schema::getColumns($table))
+                ->filter(fn (array $column): bool => $column['nullable'])
+                ->pluck('name')
+                ->all();
+
+            foreach ($this->foreignKeys($table) as $foreignKey) {
+                $parentTable = $foreignKey['foreign_table'];
+                if (! array_key_exists($parentTable, $rowsByTable)) {
+                    continue;
+                }
+
+                foreach ($rows as &$row) {
+                    $values = array_map(fn (string $column): mixed => $row[$column] ?? null, $foreignKey['columns']);
+                    if (in_array(null, $values, true)) {
+                        continue;
+                    }
+
+                    $parentExists = collect($rowsByTable[$parentTable])->contains(
+                        fn (array $parentRow): bool => collect($foreignKey['foreign_columns'])->every(
+                            fn (string $column, int $index): bool => (string) ($parentRow[$column] ?? '') === (string) $values[$index],
+                        ),
+                    );
+                    if ($parentExists) {
+                        continue;
+                    }
+
+                    if (count($foreignKey['columns']) === 1 && in_array($foreignKey['columns'][0], $nullableColumns, true)) {
+                        $row[$foreignKey['columns'][0]] = null;
+
+                        continue;
+                    }
+
+                    throw new RuntimeException("The export contains [{$table}.".implode(',', $foreignKey['columns'])."] without its parent [{$parentTable}].");
+                }
+                unset($row);
+            }
+        }
+        unset($rows);
+
+        return $rowsByTable;
     }
 
     /** @param array<string, mixed> $row */

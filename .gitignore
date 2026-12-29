@@ -27,7 +27,7 @@ Homestead.yaml
 Thumbs.db
 .claude
 /docs/
-!/docs/
+
 
 /docs/*
 !/docs/offline-server-guide.md

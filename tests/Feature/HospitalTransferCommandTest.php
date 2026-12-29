@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\Role;
+use App\Models\ConsultationType;
 use App\Models\Department;
 use App\Models\Hospital;
 use App\Models\HospitalModule;
@@ -30,12 +31,36 @@ class HospitalTransferCommandTest extends TestCase
             'hospital_id' => $hospital->id,
             'name' => 'Bootstrap Nursing',
         ]);
+        $consultationType = ConsultationType::query()->create([
+            'hospital_id' => $hospital->id,
+            'department_id' => $department->id,
+            'name' => 'Bootstrap Consultation',
+            'price' => 125.00,
+            'is_active' => true,
+        ]);
         $staff = User::factory()->create([
             'hospital_id' => $hospital->id,
             'department_id' => $department->id,
             'role' => Role::Nurse,
             'email' => 'offline-bootstrap-nurse@example.test',
             'is_global_admin' => false,
+        ]);
+        $platformAdmin = User::factory()->create([
+            'hospital_id' => null,
+            'role' => Role::Admin,
+            'email' => 'offline-bootstrap-platform@example.test',
+            'is_active' => true,
+            'is_global_admin' => true,
+            'is_platform_super_admin' => true,
+        ]);
+        $remittanceId = DB::table('platform_remittances')->insertGetId([
+            'hospital_id' => $hospital->id,
+            'recorded_by' => $platformAdmin->id,
+            'amount' => 5000,
+            'remitted_at' => '2026-12-01',
+            'reference' => 'BOOTSTRAP-REMITTANCE',
+            'created_at' => now(),
+            'updated_at' => now(),
         ]);
         $patient = Patient::query()->create([
             'hospital_id' => $hospital->id,
@@ -69,14 +94,17 @@ class HospitalTransferCommandTest extends TestCase
         $payload = json_decode(file_get_contents(storage_path("app/{$path}")), true, flags: JSON_THROW_ON_ERROR);
         $this->assertSame([$staff->id], array_column($payload['tables']['users'], 'id'));
         $this->assertSame([$patient->id], array_column($payload['tables']['patients'], 'id'));
+        $this->assertNull(collect($payload['tables']['platform_remittances'])->firstWhere('id', $remittanceId)['recorded_by']);
 
         DB::table('departments')->where('id', $department->id)->update(['hod_id' => null]);
         DB::table('users')->where('id', $staff->id)->delete();
         DB::table('patients')->where('id', $patient->id)->delete();
+        DB::table('consultation_types')->where('id', $consultationType->id)->delete();
         DB::table('departments')->where('id', $department->id)->delete();
         DB::table('hospital_settings')->where('hospital_id', $hospital->id)->delete();
         DB::table('hospital_modules')->where('hospital_id', $hospital->id)->delete();
         DB::table('hospitals')->where('id', $hospital->id)->delete();
+        DB::table('users')->where('id', $platformAdmin->id)->delete();
 
         config([
             'offline.is_local_server' => true,
@@ -94,10 +122,21 @@ class HospitalTransferCommandTest extends TestCase
             'id' => $department->id,
             'hod_id' => $staff->id,
         ]);
+        $this->assertDatabaseHas('consultation_types', [
+            'id' => $consultationType->id,
+            'department_id' => $department->id,
+            'name' => 'Bootstrap Consultation',
+        ]);
         $this->assertDatabaseHas('patients', [
             'id' => $patient->id,
             'hospital_id' => $hospital->id,
             'hospital_number' => 'OFFLINE-BOOTSTRAP-001',
+        ]);
+        $this->assertDatabaseHas('platform_remittances', [
+            'id' => $remittanceId,
+            'hospital_id' => $hospital->id,
+            'recorded_by' => null,
+            'reference' => 'BOOTSTRAP-REMITTANCE',
         ]);
         $this->assertDatabaseHas('patient_sync_states', [
             'hospital_id' => $hospital->id,
