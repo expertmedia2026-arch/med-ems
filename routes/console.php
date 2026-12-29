@@ -41,3 +41,8 @@ Artisan::command('mortuary:accrue-storage', function (MortuaryCaseService $mortu
 })->purpose('Add elapsed mortuary storage charges to invoices');
 
 Schedule::command('mortuary:accrue-storage')->dailyAt('00:10')->withoutOverlapping();
+
+Schedule::command('hospital:sync-patients')
+    ->everyMinute()
+    ->withoutOverlapping(20)
+    ->when(fn (): bool => (bool) config('offline.is_local_server'));

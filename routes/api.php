@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\SyncPatientController;
 use App\Http\Controllers\Api\V1\AccountController;
 use App\Http\Controllers\Api\V1\AdminController;
 use App\Http\Controllers\Api\V1\AdmissionController;
@@ -22,6 +23,10 @@ use App\Http\Controllers\Api\V1\ReferenceDataController;
 use App\Http\Controllers\Api\V1\StaffRosterController;
 use App\Http\Controllers\Api\V1\StandalonePharmacySaleController;
 use Illuminate\Support\Facades\Route;
+
+Route::prefix('sync')->name('sync.')->middleware(['auth:sanctum', 'active', 'sync.token'])->group(function (): void {
+    Route::post('patients', [SyncPatientController::class, 'store'])->name('patients.store');
+});
 
 Route::prefix('v1')->name('api.v1.')->group(function () {
     // Public identity endpoints: login, password reset, and staff/patient invitation acceptance.
@@ -66,7 +71,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             Route::patch('notifications/{notification}/read', [GlobalAdminApiController::class, 'markNotificationRead'])->name('notifications.read');
         });
 
-    Route::middleware(['auth:sanctum', 'active', 'hospital'])->group(function () {
+    Route::middleware(['auth:sanctum', 'active', 'hospital', 'offline.readonly'])->group(function () {
         // CSV import/export for authorized hospital catalogs and records.
         Route::get('data/{dataset}/export', [CsvTransferController::class, 'export'])->name('data.export');
         Route::post('data/{dataset}/import', [CsvTransferController::class, 'import'])->name('data.import');

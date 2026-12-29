@@ -7,8 +7,10 @@ use App\Http\Middleware\EnsureMainPharmacyAccess;
 use App\Http\Middleware\EnsureNotPatient;
 use App\Http\Middleware\EnsurePlatformSuperAdmin;
 use App\Http\Middleware\EnsureStandalonePharmacy;
+use App\Http\Middleware\EnsureSyncPersonalAccessToken;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureWorkflowSection;
+use App\Http\Middleware\KeepOfflineHospitalsReadOnlyOnline;
 use App\Http\Middleware\RoleMiddleware;
 use App\Http\Middleware\SetHospitalContext;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -43,6 +45,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'module' => EnsureHospitalModule::class,
             'workflow.section' => EnsureWorkflowSection::class,
             'standalone.pharmacy' => EnsureStandalonePharmacy::class,
+            'sync.token' => EnsureSyncPersonalAccessToken::class,
+            'offline.readonly' => KeepOfflineHospitalsReadOnlyOnline::class,
             'auth.session' => AuthenticateSession::class,
 
         ]);

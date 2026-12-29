@@ -4,9 +4,11 @@ namespace App\Providers;
 
 use App\Models\Hospital;
 use App\Models\HospitalSetting;
+use App\Models\Patient;
 use App\Models\PatientInvitation;
 use App\Models\StaffInvitation;
 use App\Models\User;
+use App\Observers\PatientSyncObserver;
 use App\Services\PasswordResetService;
 use App\Support\HospitalContext;
 use Illuminate\Auth\Middleware\RedirectIfAuthenticated;
@@ -51,6 +53,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->registerModelRoutePatterns();
         $this->registerHospitalScopes();
+        Patient::observe(PatientSyncObserver::class);
 
         ResetPassword::createUrlUsing(fn (User $user, string $token): string => route('password.reset', [
             'token' => $token,

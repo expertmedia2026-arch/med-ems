@@ -21,6 +21,7 @@ use App\Http\Controllers\GlobalAdmin\HospitalOnboardingController;
 use App\Http\Controllers\GlobalAdmin\PlatformAdminController;
 use App\Http\Controllers\GlobalAdmin\ProfileController as GlobalAdminProfileController;
 use App\Http\Controllers\HospitalPaymentAccountController;
+use App\Http\Controllers\HospitalSyncController;
 use App\Http\Controllers\HospitalWorkflowSettingsController;
 use App\Http\Controllers\InvitationAcceptController;
 use App\Http\Controllers\LabAttachmentController;
@@ -118,7 +119,7 @@ Route::middleware(['auth', 'auth.session', 'active'])->group(function () {
     Route::patch('notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
 });
 
-Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'role:patient', 'module:patient_portal'])->prefix('portal')->name('portal.')->group(function () {
+Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'offline.readonly', 'role:patient', 'module:patient_portal'])->prefix('portal')->name('portal.')->group(function () {
     Route::get('/', [PortalController::class, 'home'])->name('home');
     Route::view('settings', 'portal.settings')->name('settings');
 
@@ -143,7 +144,7 @@ Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'role:patient',
 });
 
 // ---------------- Staff ----------------
-Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'staff'])->group(function () {
+Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'offline.readonly', 'staff'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
     Route::middleware(['role:admin,mortuary_attendant', 'module:mortuary'])->prefix('mortuary')->name('mortuary.')->group(function () {
@@ -201,6 +202,7 @@ Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'staff'])->grou
 
     // Admin: staff management and hospital settings
     Route::middleware('role:admin')->group(function () {
+        Route::get('sync/outbox', [HospitalSyncController::class, 'index'])->name('sync.outbox');
         Route::get('platform-fees', [PlatformFeeController::class, 'hospitalIndex'])->name('platform-fees.index');
         Route::get('settings/admission-workflow', [HospitalWorkflowSettingsController::class, 'edit'])->name('settings.admission-workflow');
         Route::put('settings/admission-workflow', [HospitalWorkflowSettingsController::class, 'update'])->name('settings.admission-workflow.update');
