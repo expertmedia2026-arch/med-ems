@@ -55,7 +55,7 @@ class HospitalSyncToken extends Command
         $newToken = DB::transaction(function () use ($admin, $existingTokens, $tokenName) {
             $existingTokens->delete();
 
-            return $admin->createToken($tokenName, ['sync:patients']);
+            return $admin->createToken($tokenName, ['sync:patients', 'sync:pull']);
         });
 
         $this->newLine();

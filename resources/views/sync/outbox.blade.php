@@ -17,6 +17,54 @@
             @endforeach
         </div>
 
+        <section class="rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+            <h2 class="font-bold">Central updates</h2>
+            <p class="mt-1 text-sm text-slate-600">Last applied central change ID: {{ $pullCursor?->last_change_id ?? 0 }}</p>
+            @if ($pullCursor?->last_error)
+                <p class="mt-2 text-sm text-red-700">Last pull error: {{ $pullCursor->last_error }}</p>
+            @endif
+        </section>
+
+        <section class="overflow-hidden rounded-xl border border-red-200 bg-white shadow-sm">
+            <div class="border-b border-red-100 px-5 py-4">
+                <h2 class="font-bold">Central changes needing review</h2>
+                <p class="mt-1 text-sm text-slate-500">These changes were saved as conflicts. Review both records and reconcile them before continuing patient edits.</p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="min-w-[760px] text-left text-sm">
+                    <thead class="bg-red-50 text-xs uppercase tracking-wide text-slate-500">
+                        <tr>
+                            <th class="px-5 py-3">Change ID</th>
+                            <th class="px-5 py-3">Patient ID</th>
+                            <th class="px-5 py-3">Operation</th>
+                            <th class="px-5 py-3">Issue</th>
+                            <th class="px-5 py-3">Received</th>
+                            <th class="px-5 py-3">Review</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @forelse ($conflicts as $conflict)
+                            <tr>
+                                <td class="px-5 py-4 font-mono text-xs">{{ $conflict->change_id }}</td>
+                                <td class="px-5 py-4 font-mono text-xs">{{ $conflict->patient_id }}</td>
+                                <td class="px-5 py-4">{{ ucfirst($conflict->operation) }}</td>
+                                <td class="max-w-md whitespace-normal px-5 py-4 text-red-700">{{ $conflict->message }}</td>
+                                <td class="px-5 py-4">{{ \Illuminate\Support\Carbon::parse($conflict->created_at)->format('d M Y H:i') }}</td>
+                                <td class="px-5 py-4">
+                                    <form method="POST" action="{{ route('sync.conflicts.resolve', $conflict->id) }}">
+                                        @csrf
+                                        <button class="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">Mark reviewed</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="6" class="px-5 py-8 text-center text-slate-500">There are no central changes awaiting review.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
         <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <div class="border-b border-slate-200 px-5 py-4">
                 <h2 class="font-bold">Items needing attention</h2>

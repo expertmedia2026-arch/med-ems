@@ -14,13 +14,13 @@ class EnsureSyncPersonalAccessToken
 {
     public function __construct(private readonly HospitalContext $context) {}
 
-    public function handle(Request $request, Closure $next): Response
+    public function handle(Request $request, Closure $next, string $ability): Response
     {
         $user = $request->user();
         $token = $user?->currentAccessToken();
 
         abort_unless($token instanceof PersonalAccessToken, 401, 'A hospital sync personal access token is required.');
-        abort_unless($token->can('sync:patients'), 403, 'This token cannot upload patient records.');
+        abort_unless($token->can($ability), 403, 'This token cannot perform this synchronization action.');
         abort_unless($user?->hasRole(Role::Admin) && $user->hospital_id, 403, 'A hospital administrator token is required.');
 
         $hospital = Hospital::withoutGlobalScopes()->find($user->hospital_id);

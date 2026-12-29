@@ -9,9 +9,9 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 class PatientSyncReceiver
 {
     /** @param array<string, mixed> $patient @return array{created: bool, duplicate: bool} */
-    public function receive(string $eventId, string|int $hospitalId, array $patient): array
+    public function receive(string $eventId, string|int $hospitalId, array $patient, ?array $baseSnapshot = null): array
     {
-        return DB::transaction(function () use ($eventId, $hospitalId, $patient): array {
+        return DB::transaction(function () use ($eventId, $hospitalId, $patient, $baseSnapshot): array {
             $patientId = $patient['id'];
             $receipt = DB::table('patient_sync_receipts')->where('id', $eventId)->first();
 
@@ -37,7 +37,13 @@ class PatientSyncReceiver
                 throw new ConflictHttpException('This patient exists on the central server without a sync baseline. Review the record before syncing changes.');
             }
 
-            if ($existing && ! $this->snapshotsMatch($existing, $state->payload)) {
+            if ($baseSnapshot !== null && (string) ($baseSnapshot['id'] ?? '') !== (string) $patientId) {
+                throw new ConflictHttpException('The patient sync baseline does not match the patient ID.');
+            }
+
+            $expectedSnapshot = $baseSnapshot ?? $state?->payload;
+
+            if ($existing && ($expectedSnapshot === null || ! $this->snapshotsMatch($existing, $expectedSnapshot))) {
                 throw new ConflictHttpException('The central patient record changed since its last sync. Review the conflict before retrying.');
             }
 
@@ -81,7 +87,7 @@ class PatientSyncReceiver
     }
 
     /** @param array<string, mixed>|string $storedSnapshot */
-    private function snapshotsMatch(object $existing, array|string $storedSnapshot): bool
+    public function snapshotsMatch(object $existing, array|string $storedSnapshot): bool
     {
         $snapshot = is_array($storedSnapshot)
             ? $storedSnapshot
@@ -116,7 +122,7 @@ class PatientSyncReceiver
     }
 
     /** @param array<string, mixed> $patient */
-    private function assertUniquePatientValues(string|int $hospitalId, string|int $patientId, array $patient): void
+    public function assertUniquePatientValues(string|int $hospitalId, string|int $patientId, array $patient): void
     {
         foreach (['hospital_number', 'phone', 'email'] as $column) {
             $value = $patient[$column] ?? null;

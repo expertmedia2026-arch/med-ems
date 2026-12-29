@@ -40,6 +40,11 @@ class PatientSyncSender
                     ->post(rtrim($baseUrl, '/').'/api/sync/patients', [
                         'event_id' => $outbox->id,
                         'patient' => $payload,
+                        'base_snapshot' => $outbox->base_payload === null
+                            ? null
+                            : (is_array($outbox->base_payload)
+                                ? $outbox->base_payload
+                                : json_decode((string) $outbox->base_payload, true, flags: JSON_THROW_ON_ERROR)),
                     ]);
 
                 if (! $response->successful()) {

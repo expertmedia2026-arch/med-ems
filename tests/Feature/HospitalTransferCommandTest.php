@@ -99,6 +99,10 @@ class HospitalTransferCommandTest extends TestCase
             'hospital_id' => $hospital->id,
             'hospital_number' => 'OFFLINE-BOOTSTRAP-001',
         ]);
+        $this->assertDatabaseHas('patient_sync_states', [
+            'hospital_id' => $hospital->id,
+            'patient_id' => $patient->id,
+        ]);
 
         $this->artisan('hospital:import', ['path' => $path])
             ->expectsOutputToContain('Rows added: 0')
@@ -201,7 +205,16 @@ class HospitalTransferCommandTest extends TestCase
         $tables = ['hospitals' => []];
 
         foreach (Schema::getTableListing($schema, false) as $table) {
-            if ($table !== 'hospitals' && Schema::hasColumn($table, 'hospital_id')) {
+            if ($table !== 'hospitals'
+                && ! in_array($table, [
+                    'patient_sync_outbox',
+                    'patient_sync_receipts',
+                    'patient_sync_states',
+                    'sync_change_log',
+                    'patient_sync_pull_cursors',
+                    'patient_sync_conflicts',
+                ], true)
+                && Schema::hasColumn($table, 'hospital_id')) {
                 $tables[$table] = [];
             }
         }

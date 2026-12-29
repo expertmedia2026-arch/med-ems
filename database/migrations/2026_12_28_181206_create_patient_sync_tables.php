@@ -13,6 +13,7 @@ return new class extends Migration
             $table->foreignUuid('hospital_id')->constrained()->cascadeOnDelete();
             $table->uuid('patient_id')->index();
             $table->json('payload');
+            $table->json('base_payload')->nullable();
             $table->string('status', 20)->default('pending');
             $table->unsignedInteger('attempts')->default(0);
             $table->text('last_error')->nullable();

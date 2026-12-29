@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\SyncChangesController;
 use App\Http\Controllers\Api\SyncPatientController;
 use App\Http\Controllers\Api\V1\AccountController;
 use App\Http\Controllers\Api\V1\AdminController;
@@ -24,8 +25,9 @@ use App\Http\Controllers\Api\V1\StaffRosterController;
 use App\Http\Controllers\Api\V1\StandalonePharmacySaleController;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('sync')->name('sync.')->middleware(['auth:sanctum', 'active', 'sync.token'])->group(function (): void {
-    Route::post('patients', [SyncPatientController::class, 'store'])->name('patients.store');
+Route::prefix('sync')->name('sync.')->middleware(['auth:sanctum', 'active'])->group(function (): void {
+    Route::post('patients', [SyncPatientController::class, 'store'])->middleware('sync.token:sync:patients')->name('patients.store');
+    Route::get('changes', [SyncChangesController::class, 'index'])->middleware('sync.token:sync:pull')->name('changes.index');
 });
 
 Route::prefix('v1')->name('api.v1.')->group(function () {

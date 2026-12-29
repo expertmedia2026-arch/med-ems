@@ -152,6 +152,40 @@ class PatientSyncTest extends TestCase
         $this->assertDatabaseMissing('patient_sync_receipts', ['id' => $eventId]);
     }
 
+    public function test_sync_after_downloading_a_central_change_uses_the_confirmed_baseline(): void
+    {
+        $hospital = $this->createHospital('offline-sync-refreshed-baseline', true);
+        $admin = $this->createAdmin($hospital);
+        $token = $admin->createToken('patient-sync-test', ['sync:patients'])->plainTextToken;
+        $patient = $this->syncPatientPayload('990007');
+
+        $this->withToken($token)
+            ->postJson('/api/sync/patients', ['event_id' => (string) Str::uuid(), 'patient' => $patient])
+            ->assertOk();
+
+        DB::table('patients')->where('id', $patient['id'])->update(['first_name' => 'Central']);
+        $baseSnapshot = $patient;
+        $baseSnapshot['first_name'] = 'Central';
+        $localUpdate = $baseSnapshot;
+        $localUpdate['phone'] = '08012345678';
+
+        $this->withToken($token)
+            ->postJson('/api/sync/patients', [
+                'event_id' => (string) Str::uuid(),
+                'patient' => $localUpdate,
+                'base_snapshot' => $baseSnapshot,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.created', false);
+
+        $this->assertDatabaseHas('patients', [
+            'id' => $patient['id'],
+            'hospital_id' => $hospital->id,
+            'first_name' => 'Central',
+            'phone' => '08012345678',
+        ]);
+    }
+
     public function test_sync_endpoint_requires_a_personal_token_and_rejects_payload_tenant_ids(): void
     {
         $hospital = $this->createHospital('offline-sync-auth', true);
@@ -256,13 +290,32 @@ class PatientSyncTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        $conflictId = (string) Str::uuid();
+        DB::table('patient_sync_conflicts')->insert([
+            'id' => $conflictId,
+            'hospital_id' => $hospital->id,
+            'change_id' => 10,
+            'event_id' => (string) Str::uuid(),
+            'patient_id' => $this->localPatientId('990008'),
+            'operation' => 'upsert',
+            'payload' => json_encode(['first_name' => 'Central'], JSON_THROW_ON_ERROR),
+            'message' => 'Review both patient records.',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
         $this->actingAs($admin)
             ->get(route('sync.outbox'))
             ->assertOk()
             ->assertSee('Patient sync status')
             ->assertSee('Network connection timed out.')
+            ->assertSee('Review both patient records.')
             ->assertSee('Failed');
+
+        $this->actingAs($admin)
+            ->post(route('sync.conflicts.resolve', $conflictId))
+            ->assertRedirect(route('sync.outbox'));
+        $this->assertNotNull(DB::table('patient_sync_conflicts')->where('id', $conflictId)->value('resolved_at'));
     }
 
     private function createHospital(string $slug, bool $offlineEnabled): Hospital

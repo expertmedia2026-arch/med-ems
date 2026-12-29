@@ -15,6 +15,7 @@ class SyncPatientController extends Controller
             $request->validated('event_id'),
             $request->user()->hospital_id,
             $request->validated('patient'),
+            $request->validated('base_snapshot'),
         );
 
         return response()->json([

@@ -29,6 +29,7 @@ Thumbs.db
 /docs
 !/docs/
 /docs/*
+!/docs/offline-server-guide.md
 !/docs/project-handbook.md
 !/docs/postman/
 /docs/postman/*

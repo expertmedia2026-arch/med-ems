@@ -40,6 +40,8 @@ class SyncPatientRequest extends FormRequest
             'patient.nhis_number' => ['nullable', 'string', 'max:50'],
             'patient.registration_paid_at' => ['nullable', 'date'],
             'patient.identity_status' => ['nullable', Rule::in(['identified', 'unidentified', 'external_mortuary'])],
+            'base_snapshot' => ['nullable', 'array:id,hospital_number,first_name,last_name,gender,date_of_birth,dob_estimated,phone,email,address,blood_group,genotype,allergies,next_of_kin_name,next_of_kin_phone,is_nhis,nhis_number,registration_paid_at,identity_status'],
+            'base_snapshot.id' => ['required_with:base_snapshot', $idRule],
         ];
     }
 }

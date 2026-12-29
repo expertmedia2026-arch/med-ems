@@ -203,6 +203,7 @@ Route::middleware(['auth', 'auth.session', 'active', 'hospital', 'offline.readon
     // Admin: staff management and hospital settings
     Route::middleware('role:admin')->group(function () {
         Route::get('sync/outbox', [HospitalSyncController::class, 'index'])->name('sync.outbox');
+        Route::post('sync/conflicts/{conflict}/resolve', [HospitalSyncController::class, 'resolveConflict'])->name('sync.conflicts.resolve');
         Route::get('platform-fees', [PlatformFeeController::class, 'hospitalIndex'])->name('platform-fees.index');
         Route::get('settings/admission-workflow', [HospitalWorkflowSettingsController::class, 'edit'])->name('settings.admission-workflow');
         Route::put('settings/admission-workflow', [HospitalWorkflowSettingsController::class, 'update'])->name('settings.admission-workflow.update');

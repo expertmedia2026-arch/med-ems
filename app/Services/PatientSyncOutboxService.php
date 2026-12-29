@@ -11,7 +11,7 @@ use RuntimeException;
 class PatientSyncOutboxService
 {
     /** @var list<string> */
-    private const PATIENT_COLUMNS = [
+    public const PATIENT_COLUMNS = [
         'id', 'hospital_number', 'first_name', 'last_name', 'gender', 'date_of_birth', 'dob_estimated',
         'phone', 'email', 'address', 'blood_group', 'genotype', 'allergies', 'next_of_kin_name',
         'next_of_kin_phone', 'is_nhis', 'nhis_number', 'registration_paid_at', 'identity_status',
@@ -25,13 +25,18 @@ class PatientSyncOutboxService
             return;
         }
 
-        $payload = array_intersect_key($patient->getAttributes(), array_flip(self::PATIENT_COLUMNS));
+        $payload = self::patientPayload($patient->getAttributes());
+        $basePayload = DB::table('patient_sync_states')
+            ->where('hospital_id', $hospitalId)
+            ->where('patient_id', $patient->getKey())
+            ->value('payload');
 
         DB::table('patient_sync_outbox')->insert([
             'id' => (string) Str::uuid(),
             'hospital_id' => $hospitalId,
             'patient_id' => $patient->getKey(),
             'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
+            'base_payload' => $basePayload,
             'status' => 'pending',
             'attempts' => 0,
             'next_attempt_at' => now(),
@@ -96,13 +101,38 @@ class PatientSyncOutboxService
 
     public function markSent(string $outboxId): void
     {
-        DB::table('patient_sync_outbox')->where('id', $outboxId)->where('status', 'processing')->update([
-            'status' => 'sent',
-            'synced_at' => now(),
-            'locked_until' => null,
-            'last_error' => null,
-            'updated_at' => now(),
-        ]);
+        DB::transaction(function () use ($outboxId): void {
+            $outbox = DB::table('patient_sync_outbox')->where('id', $outboxId)->where('status', 'processing')->first();
+            if (! $outbox) {
+                return;
+            }
+
+            $payload = is_array($outbox->payload)
+                ? $outbox->payload
+                : json_decode((string) $outbox->payload, true, flags: JSON_THROW_ON_ERROR);
+            $state = DB::table('patient_sync_states')
+                ->where('hospital_id', $outbox->hospital_id)
+                ->where('patient_id', $outbox->patient_id)
+                ->first();
+
+            DB::table('patient_sync_states')->updateOrInsert(
+                ['hospital_id' => $outbox->hospital_id, 'patient_id' => $outbox->patient_id],
+                [
+                    'id' => $state->id ?? (string) Str::uuid(),
+                    'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
+                    'created_at' => $state->created_at ?? now(),
+                    'updated_at' => now(),
+                ],
+            );
+
+            DB::table('patient_sync_outbox')->where('id', $outboxId)->update([
+                'status' => 'sent',
+                'synced_at' => now(),
+                'locked_until' => null,
+                'last_error' => null,
+                'updated_at' => now(),
+            ]);
+        });
     }
 
     public function markFailed(string $outboxId, string $error): void
@@ -152,5 +182,11 @@ class PatientSyncOutboxService
             ->orderByDesc('created_at')
             ->limit(100)
             ->get(['id', 'patient_id', 'status', 'attempts', 'last_error', 'next_attempt_at', 'created_at']);
+    }
+
+    /** @param array<string, mixed> $attributes @return array<string, mixed> */
+    public static function patientPayload(array $attributes): array
+    {
+        return array_intersect_key($attributes, array_flip(self::PATIENT_COLUMNS));
     }
 }

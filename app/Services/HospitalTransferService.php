@@ -9,6 +9,16 @@ use RuntimeException;
 
 class HospitalTransferService
 {
+    /** @var list<string> */
+    private const INTERNAL_SYNC_TABLES = [
+        'patient_sync_outbox',
+        'patient_sync_receipts',
+        'patient_sync_states',
+        'sync_change_log',
+        'patient_sync_pull_cursors',
+        'patient_sync_conflicts',
+    ];
+
     /** @return array{hospital_id: string, row_counts: array<string, int>} */
     public function export(string $hospitalId, string $path, bool $enableOffline = false): array
     {
@@ -118,6 +128,10 @@ class HospitalTransferService
                             throw new RuntimeException("Import conflict: [{$table}] row [{$row['id']}] already exists with different data. No rows were imported.");
                         }
 
+                        if ($table === 'patients') {
+                            $this->recordPatientSyncBaseline($hospitalId, $row);
+                        }
+
                         $unchanged++;
 
                         continue;
@@ -132,6 +146,9 @@ class HospitalTransferService
                     }
 
                     DB::table($table)->insert($insertRow);
+                    if ($table === 'patients') {
+                        $this->recordPatientSyncBaseline($hospitalId, $row);
+                    }
                     $inserted++;
                 }
             }
@@ -155,7 +172,9 @@ class HospitalTransferService
         $tenantTables = ['hospitals'];
 
         foreach (Schema::getTableListing($schema, false) as $table) {
-            if ($table !== 'hospitals' && Schema::hasColumn($table, 'hospital_id')) {
+            if ($table !== 'hospitals'
+                && ! in_array($table, self::INTERNAL_SYNC_TABLES, true)
+                && Schema::hasColumn($table, 'hospital_id')) {
                 $tenantTables[] = $table;
             }
         }
@@ -210,6 +229,26 @@ class HospitalTransferService
     private function foreignKeys(string $table): array
     {
         return Schema::getForeignKeys($table);
+    }
+
+    /** @param array<string, mixed> $row */
+    private function recordPatientSyncBaseline(string $hospitalId, array $row): void
+    {
+        $existingState = DB::table('patient_sync_states')
+            ->where('hospital_id', $hospitalId)
+            ->where('patient_id', $row['id'])
+            ->first();
+        $payload = PatientSyncOutboxService::patientPayload($row);
+
+        DB::table('patient_sync_states')->updateOrInsert(
+            ['hospital_id' => $hospitalId, 'patient_id' => $row['id']],
+            [
+                'id' => $existingState->id ?? (string) Str::uuid(),
+                'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
+                'created_at' => $existingState->created_at ?? now(),
+                'updated_at' => now(),
+            ],
+        );
     }
 
     /**
