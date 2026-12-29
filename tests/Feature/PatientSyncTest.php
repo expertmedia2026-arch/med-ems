@@ -10,6 +10,7 @@ use App\Support\HospitalContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
 use Tests\TestCase;
@@ -50,6 +51,39 @@ class PatientSyncTest extends TestCase
         Patient::query()->create($this->patientAttributes('OTHER-001'));
 
         $this->assertDatabaseCount('patient_sync_outbox', 1);
+    }
+
+    public function test_patient_photo_is_queued_with_the_pending_patient_record(): void
+    {
+        Storage::fake('local');
+        $hospital = $this->createHospital('offline-outbox-photo', true);
+        config(['offline.is_local_server' => true, 'offline.hospital_id' => $hospital->id]);
+        app(HospitalContext::class)->set($hospital->id);
+        $patient = Patient::query()->create($this->patientAttributes('OUTBOX-PHOTO-001'));
+        $photoContents = 'dummy image bytes';
+        Storage::disk('local')->put('patient-photos/test.jpg', $photoContents);
+        $patient->update(['photo_path' => 'patient-photos/test.jpg']);
+
+        $this->assertDatabaseCount('patient_sync_outbox', 1);
+        $outbox = DB::table('patient_sync_outbox')->first();
+        $this->assertSame('patient-photos/test.jpg', json_decode($outbox->payload, true)['photo_path']);
+        $this->assertSame(base64_encode($photoContents), json_decode($outbox->files, true)['photo_path']);
+    }
+
+    public function test_generated_hospital_numbers_advance_atomically_for_the_active_hospital(): void
+    {
+        $hospital = $this->createHospital('offline-number-sequence', false);
+        app(HospitalContext::class)->set($hospital->id);
+
+        $firstNumber = Patient::nextHospitalNumber();
+        $secondNumber = Patient::nextHospitalNumber();
+
+        $this->assertNotSame($firstNumber, $secondNumber);
+        $this->assertSame((int) substr($firstNumber, -5) + 1, (int) substr($secondNumber, -5));
+        $this->assertDatabaseHas('hospital_patient_number_sequences', [
+            'hospital_id' => $hospital->id,
+            'last_number' => (int) substr($secondNumber, -5),
+        ]);
     }
 
     public function test_sync_endpoint_uses_the_token_hospital_and_is_idempotent(): void
@@ -122,6 +156,33 @@ class PatientSyncTest extends TestCase
 
         $this->assertDatabaseCount('patient_sync_receipts', 2);
         $this->assertDatabaseCount('patients', 2);
+    }
+
+    public function test_patient_sync_transfers_the_photo_to_the_central_private_storage(): void
+    {
+        Storage::fake('local');
+        $hospital = $this->createHospital('offline-sync-photo', true);
+        $admin = $this->createAdmin($hospital);
+        $token = $admin->createToken('patient-sync-photo-test', ['sync:patients'])->plainTextToken;
+        $patient = $this->syncPatientPayload('990010');
+        $patient['photo_path'] = 'patient-photos/test-photo.jpg';
+        $contents = 'dummy patient image bytes';
+
+        $response = $this->withToken($token)
+            ->postJson('/api/sync/patients', [
+                'event_id' => (string) Str::uuid(),
+                'patient' => $patient,
+                'files' => ['photo_path' => base64_encode($contents)],
+            ]);
+        $this->assertSame(200, $response->status(), $response->getContent());
+
+        $this->assertDatabaseHas('patients', [
+            'id' => $patient['id'],
+            'hospital_id' => $hospital->id,
+            'photo_path' => 'patient-photos/test-photo.jpg',
+        ]);
+        Storage::disk('local')->assertExists('patient-photos/test-photo.jpg');
+        $this->assertSame($contents, Storage::disk('local')->get('patient-photos/test-photo.jpg'));
     }
 
     public function test_sync_conflict_does_not_overwrite_a_patient_changed_on_the_central_server(): void
@@ -358,6 +419,7 @@ class PatientSyncTest extends TestCase
             'dob_estimated' => false,
             'is_nhis' => false,
             'identity_status' => 'identified',
+            'photo_path' => null,
         ];
     }
 

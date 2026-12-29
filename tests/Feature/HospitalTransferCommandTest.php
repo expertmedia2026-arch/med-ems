@@ -256,6 +256,7 @@ class HospitalTransferCommandTest extends TestCase
                     'hospital_sync_receipts',
                     'hospital_sync_states',
                     'hospital_sync_conflicts',
+                    'hospital_patient_number_sequences',
                 ], true)
                 && Schema::hasColumn($table, 'hospital_id')) {
                 $tables[$table] = [];

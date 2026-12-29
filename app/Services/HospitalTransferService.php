@@ -21,6 +21,7 @@ class HospitalTransferService
         'hospital_sync_receipts',
         'hospital_sync_states',
         'hospital_sync_conflicts',
+        'hospital_patient_number_sequences',
     ];
 
     /** @return array{hospital_id: string, row_counts: array<string, int>} */
@@ -179,7 +180,35 @@ class HospitalTransferService
             }
         });
 
+        $this->repairLegacyIdSequences();
+
         return ['hospital_id' => $hospitalId, 'inserted' => $inserted, 'unchanged' => $unchanged];
+    }
+
+    public function repairLegacyIdSequences(): int
+    {
+        if (DB::getDriverName() !== 'pgsql') {
+            return 0;
+        }
+
+        $repaired = 0;
+
+        foreach (Schema::getTableListing('public', false) as $table) {
+            if (! Schema::hasColumn($table, 'legacy_id')) {
+                continue;
+            }
+
+            $sequence = DB::selectOne('SELECT pg_get_serial_sequence(?, ?) AS sequence', [$table, 'legacy_id'])?->sequence;
+            if (! is_string($sequence) || $sequence === '') {
+                continue;
+            }
+
+            $maximum = DB::table($table)->max('legacy_id');
+            DB::selectOne('SELECT setval(?::regclass, ?, ?)', [$sequence, max(1, (int) ($maximum ?? 1)), $maximum !== null]);
+            $repaired++;
+        }
+
+        return $repaired;
     }
 
     /** @return list<string> */

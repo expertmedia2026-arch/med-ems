@@ -40,6 +40,11 @@ class PatientSyncSender
                     ->post(rtrim($baseUrl, '/').'/api/sync/patients', [
                         'event_id' => $outbox->id,
                         'patient' => $payload,
+                        'files' => $outbox->files === null
+                            ? []
+                            : (is_array($outbox->files)
+                                ? $outbox->files
+                                : json_decode((string) $outbox->files, true, flags: JSON_THROW_ON_ERROR)),
                         'base_snapshot' => $outbox->base_payload === null
                             ? null
                             : (is_array($outbox->base_payload)

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Patient;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -14,7 +15,7 @@ class PatientSyncOutboxService
     public const PATIENT_COLUMNS = [
         'id', 'hospital_number', 'first_name', 'last_name', 'gender', 'date_of_birth', 'dob_estimated',
         'phone', 'email', 'address', 'blood_group', 'genotype', 'allergies', 'next_of_kin_name',
-        'next_of_kin_phone', 'is_nhis', 'nhis_number', 'registration_paid_at', 'identity_status',
+        'next_of_kin_phone', 'is_nhis', 'nhis_number', 'registration_paid_at', 'identity_status', 'photo_path',
     ];
 
     public function record(Patient $patient): void
@@ -26,16 +27,54 @@ class PatientSyncOutboxService
         }
 
         $payload = self::patientPayload($patient->getAttributes());
+        $files = [];
+        $photoPath = $payload['photo_path'] ?? null;
+        if (is_string($photoPath) && $photoPath !== '') {
+            if (! str_starts_with($photoPath, 'patient-photos/') || str_contains($photoPath, '..') || str_starts_with($photoPath, '/') || str_contains($photoPath, '\\')) {
+                throw new RuntimeException('The patient photo path is invalid for synchronization.');
+            }
+
+            $storage = Storage::disk('local');
+            if (! $storage->exists($photoPath)) {
+                throw new RuntimeException('The patient photo is missing from local storage and cannot be queued for synchronization.');
+            }
+
+            $contents = $storage->get($photoPath);
+            if (strlen($contents) > 20 * 1024 * 1024) {
+                throw new RuntimeException('The patient photo exceeds the 20 MB sync transfer limit.');
+            }
+
+            $files['photo_path'] = base64_encode($contents);
+        }
         $basePayload = DB::table('patient_sync_states')
             ->where('hospital_id', $hospitalId)
             ->where('patient_id', $patient->getKey())
             ->value('payload');
+
+        $prior = DB::table('patient_sync_outbox')
+            ->where('hospital_id', $hospitalId)
+            ->where('patient_id', $patient->getKey())
+            ->where('status', 'pending')
+            ->where('attempts', 0)
+            ->orderByDesc('created_at')
+            ->first();
+
+        if ($prior) {
+            DB::table('patient_sync_outbox')->where('id', $prior->id)->update([
+                'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
+                'files' => $files === [] ? null : json_encode($files, JSON_THROW_ON_ERROR),
+                'updated_at' => now(),
+            ]);
+
+            return;
+        }
 
         DB::table('patient_sync_outbox')->insert([
             'id' => (string) Str::uuid(),
             'hospital_id' => $hospitalId,
             'patient_id' => $patient->getKey(),
             'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
+            'files' => $files === [] ? null : json_encode($files, JSON_THROW_ON_ERROR),
             'base_payload' => $basePayload,
             'status' => 'pending',
             'attempts' => 0,

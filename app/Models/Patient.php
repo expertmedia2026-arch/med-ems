@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
@@ -39,8 +40,8 @@ class Patient extends Model
     public static function nextHospitalNumber(): string
     {
         $sequenceColumn = Schema::hasColumn('patients', 'legacy_id') ? 'legacy_id' : 'id';
-        $hospitalName = HospitalSetting::current()->name;
-        $prefix = self::hospitalNumberPrefix($hospitalName);
+        $hospitalSetting = HospitalSetting::current();
+        $prefix = self::hospitalNumberPrefix($hospitalSetting->name);
         $year = now()->format('y');
         $numberPrefix = $prefix.'-'.$year.'-';
         $existingSequence = self::query()
@@ -53,6 +54,25 @@ class Patient extends Model
             })
             ->max() ?? 0;
         $next = max((int) (self::max($sequenceColumn) ?? 0), $existingSequence) + 1;
+
+        $hospitalId = $hospitalSetting->hospital_id;
+        if ($hospitalId !== null && Schema::hasTable('hospital_patient_number_sequences')) {
+            $next = (int) DB::selectOne(
+                <<<'SQL'
+                INSERT INTO hospital_patient_number_sequences (hospital_id, last_number, created_at, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT (hospital_id) DO UPDATE SET
+                    last_number = CASE
+                        WHEN hospital_patient_number_sequences.last_number >= excluded.last_number
+                            THEN hospital_patient_number_sequences.last_number + 1
+                        ELSE excluded.last_number
+                    END,
+                    updated_at = excluded.updated_at
+                RETURNING last_number
+                SQL,
+                [$hospitalId, $next, now(), now()],
+            )->last_number;
+        }
 
         return $numberPrefix.str_pad((string) $next, 5, '0', STR_PAD_LEFT);
     }

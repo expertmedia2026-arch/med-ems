@@ -3,15 +3,16 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 class PatientSyncReceiver
 {
     /** @param array<string, mixed> $patient @return array{created: bool, duplicate: bool} */
-    public function receive(string $eventId, string|int $hospitalId, array $patient, ?array $baseSnapshot = null): array
+    public function receive(string $eventId, string|int $hospitalId, array $patient, ?array $baseSnapshot = null, array $files = []): array
     {
-        return DB::transaction(function () use ($eventId, $hospitalId, $patient, $baseSnapshot): array {
+        return DB::transaction(function () use ($eventId, $hospitalId, $patient, $baseSnapshot, $files): array {
             $patientId = $patient['id'];
             $receipt = DB::table('patient_sync_receipts')->where('id', $eventId)->first();
 
@@ -48,6 +49,7 @@ class PatientSyncReceiver
             }
 
             $this->assertUniquePatientValues($hospitalId, $patientId, $patient);
+            $this->writePhoto($patient, $files, $existing ? (array) $existing : []);
             $snapshot = $patient;
             unset($patient['id']);
 
@@ -84,6 +86,32 @@ class PatientSyncReceiver
 
             return ['created' => ! $existing, 'duplicate' => false];
         }, 3);
+    }
+
+    /** @param array<string, mixed> $patient @param array<string, string> $files @param array<string, mixed> $existing */
+    private function writePhoto(array $patient, array $files, array $existing): void
+    {
+        $path = $patient['photo_path'] ?? null;
+        $pathWasProvided = array_key_exists('photo_path', $patient);
+        if ($path !== null && (! is_string($path) || ! str_starts_with($path, 'patient-photos/') || $path === '' || str_starts_with($path, '/') || str_contains($path, '..') || str_contains($path, '\\'))) {
+            throw new ConflictHttpException('The synchronized patient photo path is invalid.');
+        }
+
+        if (isset($files['photo_path'])) {
+            $contents = base64_decode($files['photo_path'], true);
+            if ($contents === false || strlen($contents) > 20 * 1024 * 1024 || ! is_string($path) || $path === '') {
+                throw new ConflictHttpException('The synchronized patient photo data is invalid.');
+            }
+
+            Storage::disk('local')->put($path, $contents);
+        } elseif ($path !== null && ! Storage::disk('local')->exists($path)) {
+            throw new ConflictHttpException('The patient photo file is missing from the sync request.');
+        }
+
+        $oldPath = $existing['photo_path'] ?? null;
+        if ($pathWasProvided && is_string($oldPath) && $oldPath !== '' && $oldPath !== $path) {
+            Storage::disk('local')->delete($oldPath);
+        }
     }
 
     /** @param array<string, mixed>|string $storedSnapshot */
