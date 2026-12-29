@@ -11,8 +11,8 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
-#[Signature('hospital:sync-token {hospital : Offline-enabled hospital UUID} {--rotate : Revoke its existing patient sync token and issue a new one}')]
-#[Description('Issue a least-privilege Sanctum token for a hospital patient sync sender')]
+#[Signature('hospital:sync-token {hospital : Offline-enabled hospital UUID} {--rotate : Revoke its existing sync token and issue a new one}')]
+#[Description('Issue a least-privilege Sanctum token for a hospital sync client')]
 class HospitalSyncToken extends Command
 {
     public function handle(): int
@@ -43,11 +43,11 @@ class HospitalSyncToken extends Command
             return self::FAILURE;
         }
 
-        $tokenName = 'hospital-sync-patients';
-        $existingTokens = $admin->tokens()->where('name', $tokenName);
+        $tokenName = 'hospital-sync';
+        $existingTokens = $admin->tokens()->whereIn('name', [$tokenName, 'hospital-sync-patients']);
 
         if ($existingTokens->exists() && ! $this->option('rotate')) {
-            $this->error('A patient sync token already exists. Use --rotate only when replacing the token stored on the local server.');
+            $this->error('A sync token already exists. Use --rotate only when replacing the token stored on the local server.');
 
             return self::FAILURE;
         }
@@ -55,7 +55,7 @@ class HospitalSyncToken extends Command
         $newToken = DB::transaction(function () use ($admin, $existingTokens, $tokenName) {
             $existingTokens->delete();
 
-            return $admin->createToken($tokenName, ['sync:patients', 'sync:pull']);
+            return $admin->createToken($tokenName, ['sync:patients', 'sync:records', 'sync:pull']);
         });
 
         $this->newLine();

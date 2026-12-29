@@ -1,11 +1,11 @@
 <x-app-layout>
-    <x-slot name="header">Patient sync status</x-slot>
+    <x-slot name="header">Offline sync status</x-slot>
 
     <div class="space-y-7">
         <div>
             <p class="text-xs font-bold uppercase tracking-wide text-teal-700">Offline server</p>
-            <h1 class="mt-2 text-2xl font-bold tracking-tight">Patient sync status</h1>
-            <p class="mt-1 text-sm text-slate-600">Patient changes wait here until the internet connection is available and the sender receives confirmation.</p>
+            <h1 class="mt-2 text-2xl font-bold tracking-tight">Offline sync status</h1>
+            <p class="mt-1 text-sm text-slate-600">Changes wait here until the internet connection is available and the sender receives confirmation.</p>
         </div>
 
         <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -23,6 +23,37 @@
             @if ($pullCursor?->last_error)
                 <p class="mt-2 text-sm text-red-700">Last pull error: {{ $pullCursor->last_error }}</p>
             @endif
+        </section>
+
+        <section class="rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+            <h2 class="font-bold">Other record sync queue</h2>
+            <p class="mt-1 text-sm text-slate-600">Pending {{ $recordCounts['pending'] }}, failed {{ $recordCounts['failed'] }}, sending {{ $recordCounts['processing'] }}, sent {{ $recordCounts['sent'] }}.</p>
+            <div class="mt-4 overflow-x-auto">
+                <table class="min-w-[760px] text-left text-sm">
+                    <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-5 py-3">Type</th><th class="px-5 py-3">Record ID</th><th class="px-5 py-3">Status</th><th class="px-5 py-3">Attempts</th><th class="px-5 py-3">Last error</th></tr></thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @forelse ($recordItems as $item)
+                            <tr><td class="px-5 py-4">{{ $item->record_type }}</td><td class="px-5 py-4 font-mono text-xs">{{ $item->record_id }}</td><td class="px-5 py-4">{{ ucfirst($item->status) }}</td><td class="px-5 py-4">{{ $item->attempts }}</td><td class="max-w-md whitespace-normal px-5 py-4 text-red-700">{{ $item->last_error ?: 'Waiting for the next scheduled attempt.' }}</td></tr>
+                        @empty
+                            <tr><td colspan="5" class="px-5 py-8 text-center text-slate-500">There are no unsent record changes.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="overflow-hidden rounded-xl border border-red-200 bg-white shadow-sm">
+            <div class="border-b border-red-100 px-5 py-4"><h2 class="font-bold">Other record changes needing review</h2><p class="mt-1 text-sm text-slate-500">Review and reconcile both copies before marking a conflict reviewed.</p></div>
+            <div class="overflow-x-auto"><table class="min-w-[760px] text-left text-sm">
+                <thead class="bg-red-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-5 py-3">Change ID</th><th class="px-5 py-3">Type / ID</th><th class="px-5 py-3">Operation</th><th class="px-5 py-3">Issue</th><th class="px-5 py-3">Review</th></tr></thead>
+                <tbody class="divide-y divide-slate-100">
+                    @forelse ($recordConflicts as $conflict)
+                        <tr><td class="px-5 py-4">{{ $conflict->change_id }}</td><td class="px-5 py-4 font-mono text-xs">{{ $conflict->record_type }}<br>{{ $conflict->record_id }}</td><td class="px-5 py-4">{{ ucfirst($conflict->operation) }}</td><td class="max-w-md whitespace-normal px-5 py-4 text-red-700">{{ $conflict->message }}</td><td class="px-5 py-4"><form method="POST" action="{{ route('sync.conflicts.resolve', $conflict->id) }}">@csrf<button class="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">Mark reviewed</button></form></td></tr>
+                    @empty
+                        <tr><td colspan="5" class="px-5 py-8 text-center text-slate-500">There are no other record changes awaiting review.</td></tr>
+                    @endforelse
+                </tbody>
+            </table></div>
         </section>
 
         <section class="overflow-hidden rounded-xl border border-red-200 bg-white shadow-sm">

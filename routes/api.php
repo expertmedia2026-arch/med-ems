@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\SyncChangesController;
 use App\Http\Controllers\Api\SyncPatientController;
+use App\Http\Controllers\Api\SyncRecordController;
 use App\Http\Controllers\Api\V1\AccountController;
 use App\Http\Controllers\Api\V1\AdminController;
 use App\Http\Controllers\Api\V1\AdmissionController;
@@ -27,6 +28,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('sync')->name('sync.')->middleware(['auth:sanctum', 'active'])->group(function (): void {
     Route::post('patients', [SyncPatientController::class, 'store'])->middleware('sync.token:sync:patients')->name('patients.store');
+    Route::post('records', [SyncRecordController::class, 'store'])->middleware('sync.token:sync:records')->name('records.store');
     Route::get('changes', [SyncChangesController::class, 'index'])->middleware('sync.token:sync:pull')->name('changes.index');
 });
 

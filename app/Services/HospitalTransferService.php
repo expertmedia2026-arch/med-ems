@@ -17,6 +17,10 @@ class HospitalTransferService
         'sync_change_log',
         'patient_sync_pull_cursors',
         'patient_sync_conflicts',
+        'hospital_sync_outbox',
+        'hospital_sync_receipts',
+        'hospital_sync_states',
+        'hospital_sync_conflicts',
     ];
 
     /** @return array{hospital_id: string, row_counts: array<string, int>} */
@@ -130,6 +134,8 @@ class HospitalTransferService
 
                         if ($table === 'patients') {
                             $this->recordPatientSyncBaseline($hospitalId, $row);
+                        } elseif (isset(config('offline_sync.records')[$table])) {
+                            $this->recordHospitalRecordBaseline($hospitalId, $table, $row);
                         }
 
                         $unchanged++;
@@ -148,6 +154,8 @@ class HospitalTransferService
                     DB::table($table)->insert($insertRow);
                     if ($table === 'patients') {
                         $this->recordPatientSyncBaseline($hospitalId, $row);
+                    } elseif (isset(config('offline_sync.records')[$table])) {
+                        $this->recordHospitalRecordBaseline($hospitalId, $table, $row);
                     }
                     $inserted++;
                 }
@@ -246,6 +254,23 @@ class HospitalTransferService
                 'id' => $existingState->id ?? (string) Str::uuid(),
                 'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
                 'created_at' => $existingState->created_at ?? now(),
+                'updated_at' => now(),
+            ],
+        );
+    }
+
+    /** @param array<string, mixed> $row */
+    private function recordHospitalRecordBaseline(string $hospitalId, string $table, array $row): void
+    {
+        $state = DB::table('hospital_sync_states')->where('hospital_id', $hospitalId)
+            ->where('record_type', $table)->where('record_id', $row['id'])->first();
+        $payload = app(HospitalRecordSyncService::class)->snapshot($table, $row);
+        DB::table('hospital_sync_states')->updateOrInsert(
+            ['hospital_id' => $hospitalId, 'record_type' => $table, 'record_id' => $row['id']],
+            [
+                'id' => $state->id ?? (string) Str::uuid(),
+                'payload' => json_encode($payload, JSON_THROW_ON_ERROR),
+                'created_at' => $state->created_at ?? now(),
                 'updated_at' => now(),
             ],
         );

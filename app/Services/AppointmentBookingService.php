@@ -419,6 +419,16 @@ class AppointmentBookingService
 
             if ($type === 'lab') {
                 $appointment->labTests()->sync(array_unique($data['lab_test_ids']));
+                DB::table('appointment_lab_test')->where('appointment_id', $appointment->id)
+                    ->whereNull('hospital_id')->update(['hospital_id' => $appointment->hospital_id]);
+                foreach (DB::table('appointment_lab_test')->where('appointment_id', $appointment->id)->get() as $pivot) {
+                    app(HospitalRecordSyncService::class)->recordAttributes(
+                        'appointment_lab_test',
+                        (array) $pivot,
+                        (string) $appointment->hospital_id,
+                        'upsert',
+                    );
+                }
             }
 
             return $appointment;

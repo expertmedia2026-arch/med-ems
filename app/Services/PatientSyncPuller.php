@@ -12,7 +12,10 @@ use Throwable;
 
 class PatientSyncPuller
 {
-    public function __construct(private readonly PatientSyncReceiver $receiver) {}
+    public function __construct(
+        private readonly PatientSyncReceiver $receiver,
+        private readonly HospitalRecordSyncService $records,
+    ) {}
 
     /** @return array{applied: int, deleted: int, conflicts: int, remaining: bool, configured: bool} */
     public function pull(int $limit = 100): array
@@ -109,6 +112,25 @@ class PatientSyncPuller
     /** @param array<string, mixed> $change @return 'applied'|'deleted'|'conflict' */
     private function applyChange(string $hospitalId, array $change): string
     {
+        if (($change['record_type'] ?? null) !== 'patient') {
+            $changeId = filter_var($change['change_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            $eventId = $change['event_id'] ?? null;
+            $recordId = $change['record_id'] ?? null;
+            if ($changeId === false || ! is_string($eventId) || ! Str::isUuid($eventId)
+                || ! is_string($recordId) || ! $this->isValidRecordId($recordId)
+                || ! $this->records->isSyncable((string) ($change['record_type'] ?? ''))
+                || ! in_array($change['operation'] ?? null, ['upsert', 'deleted'], true)) {
+                throw new RuntimeException('The central server returned an unsupported hospital record change.');
+            }
+            $generic = (object) $change;
+            $result = $this->records->receiveCentralChange($hospitalId, $generic);
+            if ($result === 'conflict') {
+                return 'conflict';
+            }
+
+            return ($change['operation'] ?? null) === 'deleted' ? 'deleted' : 'applied';
+        }
+
         $changeId = filter_var($change['change_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $eventId = $change['event_id'] ?? null;
         $patientId = $change['record_id'] ?? null;

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\HospitalRecordSyncService;
 use App\Services\PatientSyncOutboxService;
 use App\Services\PatientSyncPuller;
 use Illuminate\Http\RedirectResponse;
@@ -11,7 +12,7 @@ use Illuminate\View\View;
 
 class HospitalSyncController extends Controller
 {
-    public function index(PatientSyncOutboxService $outbox, PatientSyncPuller $puller): View
+    public function index(PatientSyncOutboxService $outbox, PatientSyncPuller $puller, HospitalRecordSyncService $records): View
     {
         abort_unless(config('offline.is_local_server'), 404);
 
@@ -22,13 +23,18 @@ class HospitalSyncController extends Controller
             'items' => $outbox->unresolved($hospitalId),
             'conflicts' => $puller->unresolvedConflicts($hospitalId),
             'pullCursor' => DB::table('patient_sync_pull_cursors')->where('hospital_id', $hospitalId)->first(),
+            'recordCounts' => $records->counts($hospitalId),
+            'recordItems' => $records->unresolved($hospitalId),
+            'recordConflicts' => $records->unresolvedConflicts($hospitalId),
         ]);
     }
 
-    public function resolveConflict(string $conflict, PatientSyncPuller $puller): RedirectResponse
+    public function resolveConflict(string $conflict, PatientSyncPuller $puller, HospitalRecordSyncService $records): RedirectResponse
     {
         abort_unless(config('offline.is_local_server') && Str::isUuid($conflict), 404);
-        $resolved = $puller->markConflictReviewed((string) config('offline.hospital_id'), $conflict);
+        $hospitalId = (string) config('offline.hospital_id');
+        $resolved = $records->markConflictReviewed($hospitalId, $conflict)
+            || $puller->markConflictReviewed($hospitalId, $conflict);
         abort_unless($resolved, 404);
 
         return redirect()->route('sync.outbox')->with('success', 'Conflict marked reviewed. Confirm the patient records were reconciled before continuing.');

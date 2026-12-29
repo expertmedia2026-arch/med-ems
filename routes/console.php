@@ -47,6 +47,11 @@ Schedule::command('hospital:sync-patients')
     ->withoutOverlapping(20)
     ->when(fn (): bool => (bool) config('offline.is_local_server'));
 
+Schedule::command('hospital:sync-records')
+    ->everyMinute()
+    ->withoutOverlapping(20)
+    ->when(fn (): bool => (bool) config('offline.is_local_server'));
+
 Schedule::command('hospital:pull-changes')
     ->everyMinute()
     ->withoutOverlapping(20)

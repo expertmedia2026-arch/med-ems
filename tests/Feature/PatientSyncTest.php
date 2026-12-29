@@ -307,7 +307,7 @@ class PatientSyncTest extends TestCase
         $this->actingAs($admin)
             ->get(route('sync.outbox'))
             ->assertOk()
-            ->assertSee('Patient sync status')
+            ->assertSee('Offline sync status')
             ->assertSee('Network connection timed out.')
             ->assertSee('Review both patient records.')
             ->assertSee('Failed');

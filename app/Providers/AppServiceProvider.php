@@ -8,6 +8,7 @@ use App\Models\Patient;
 use App\Models\PatientInvitation;
 use App\Models\StaffInvitation;
 use App\Models\User;
+use App\Observers\HospitalRecordSyncObserver;
 use App\Observers\PatientSyncChangeObserver;
 use App\Observers\PatientSyncObserver;
 use App\Services\PasswordResetService;
@@ -56,6 +57,16 @@ class AppServiceProvider extends ServiceProvider
         $this->registerHospitalScopes();
         Patient::observe(PatientSyncObserver::class);
         Patient::observe(PatientSyncChangeObserver::class);
+
+        foreach ((array) config('offline_sync.records', []) as $table => $_columns) {
+            foreach (glob(app_path('Models/*.php')) ?: [] as $file) {
+                $class = 'App\\Models\\'.basename($file, '.php');
+                if (class_exists($class) && is_subclass_of($class, Model::class) && (new $class)->getTable() === $table) {
+                    $class::observe(HospitalRecordSyncObserver::class);
+                    break;
+                }
+            }
+        }
 
         ResetPassword::createUrlUsing(fn (User $user, string $token): string => route('password.reset', [
             'token' => $token,

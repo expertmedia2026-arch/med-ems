@@ -213,6 +213,10 @@ class HospitalTransferCommandTest extends TestCase
                     'sync_change_log',
                     'patient_sync_pull_cursors',
                     'patient_sync_conflicts',
+                    'hospital_sync_outbox',
+                    'hospital_sync_receipts',
+                    'hospital_sync_states',
+                    'hospital_sync_conflicts',
                 ], true)
                 && Schema::hasColumn($table, 'hospital_id')) {
                 $tables[$table] = [];
