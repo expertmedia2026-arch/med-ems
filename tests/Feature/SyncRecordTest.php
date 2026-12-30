@@ -367,6 +367,40 @@ class SyncRecordTest extends TestCase
         ]);
     }
 
+    public function test_sync_records_command_explains_why_a_failed_item_is_still_queued(): void
+    {
+        $hospital = $this->createHospital('record-sync-deferred-retry');
+        config([
+            'offline.is_local_server' => true,
+            'offline.hospital_id' => $hospital->id,
+            'offline.server_url' => 'https://central.example.test',
+            'offline.sync_token' => 'sync-test-token',
+        ]);
+        $recordId = $this->newRecordId();
+        DB::table('hospital_sync_outbox')->insert([
+            'id' => (string) Str::uuid(),
+            'hospital_id' => $hospital->id,
+            'record_type' => 'departments',
+            'record_id' => $recordId,
+            'operation' => 'upsert',
+            'payload' => json_encode(['id' => $recordId, 'name' => 'Deferred ward'], JSON_THROW_ON_ERROR),
+            'status' => 'failed',
+            'attempts' => 1,
+            'next_attempt_at' => now()->addMinutes(2),
+            'last_error' => 'HTTP 503: Central unavailable',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        Http::preventStrayRequests();
+
+        $this->artisan('hospital:sync-records')
+            ->expectsOutputToContain('0 failed; 1 remain in the queue.')
+            ->expectsOutputToContain("Queued departments record {$recordId}: failed; attempts: 1.")
+            ->expectsOutputToContain('Latest sync error: HTTP 503: Central unavailable')
+            ->expectsOutputToContain('Next retry at:')
+            ->assertSuccessful();
+    }
+
     public function test_unsent_edits_to_one_record_coalesce_without_creating_duplicate_queue_entries(): void
     {
         $hospital = $this->createHospital('record-sync-coalesce');

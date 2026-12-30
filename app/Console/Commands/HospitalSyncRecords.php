@@ -22,12 +22,21 @@ class HospitalSyncRecords extends Command
         }
         $this->info("Sent {$result['sent']} record change(s); {$result['failed']} failed; {$result['remaining']} remain in the queue.");
 
-        if ($result['failed'] > 0) {
-            $lastError = $outbox->unresolved((string) config('offline.hospital_id'))
-                ->first(fn (object $item): bool => filled($item->last_error));
+        if ($result['remaining'] > 0) {
+            $unresolved = $outbox->unresolved((string) config('offline.hospital_id'));
 
-            if ($lastError) {
-                $this->error('Latest sync error: '.$lastError->last_error);
+            foreach ($unresolved->take(5) as $item) {
+                $this->line("Queued {$item->record_type} record {$item->record_id}: {$item->status}; attempts: {$item->attempts}.");
+
+                if (filled($item->last_error)) {
+                    $this->line('Latest sync error: '.$item->last_error);
+                }
+
+                if ($item->next_attempt_at) {
+                    $this->line('Next retry at: '.$item->next_attempt_at);
+                } elseif (! filled($item->last_error)) {
+                    $this->line('Waiting for the sender to retry this item.');
+                }
             }
         }
 
