@@ -638,39 +638,33 @@ class SyncRecordTest extends TestCase
             'offline.hospital_id' => (string) $hospital->id,
         ]);
 
-        DB::table('patient_sync_outbox')->insert([
-            'id' => (string) Str::uuid(),
-            'hospital_id' => $hospital->id,
-            'patient_id' => (string) Str::uuid(),
-            'payload' => json_encode(['first_name' => 'Test'], JSON_THROW_ON_ERROR),
-            'status' => 'failed',
-            'attempts' => 1,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-        DB::table('hospital_sync_outbox')->insert([
-            'id' => (string) Str::uuid(),
-            'hospital_id' => $hospital->id,
-            'record_type' => 'invoices',
-            'record_id' => (string) Str::uuid(),
-            'operation' => 'upsert',
-            'payload' => json_encode(['status' => 'unpaid'], JSON_THROW_ON_ERROR),
-            'status' => 'conflict',
-            'attempts' => 1,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        foreach (range(1, 10) as $index) {
+            DB::table('hospital_sync_outbox')->insert([
+                'id' => (string) Str::uuid(),
+                'hospital_id' => $hospital->id,
+                'record_type' => $index % 2 === 0 ? 'invoice_items' : 'invoices',
+                'record_id' => (string) Str::uuid(),
+                'operation' => 'upsert',
+                'payload' => json_encode(['status' => 'unpaid'], JSON_THROW_ON_ERROR),
+                'status' => $index <= 8 ? 'conflict' : 'pending',
+                'attempts' => $index <= 8 ? 6 : 0,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
 
         $this->actingAs($admin)
             ->get(route('sync.outbox'))
             ->assertOk()
             ->assertViewHas('counts', [
-                'pending' => 0,
-                'failed' => 1,
+                'pending' => 2,
+                'failed' => 0,
                 'processing' => 0,
-                'conflict' => 1,
+                'conflict' => 8,
                 'sent' => 0,
-            ]);
+            ])
+            ->assertViewHas('recordQueueConflicts', fn ($conflicts): bool => $conflicts->count() === 8)
+            ->assertViewHas('recordItems', fn ($items): bool => $items->count() === 10);
     }
 
     private function createHospital(string $prefix): Hospital

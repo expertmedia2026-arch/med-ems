@@ -44,7 +44,26 @@
         </section>
 
         <section class="overflow-hidden rounded-xl border border-red-200 bg-white shadow-sm">
-            <div class="border-b border-red-100 px-5 py-4"><h2 class="font-bold">Other record changes needing review</h2><p class="mt-1 text-sm text-slate-500">Review and reconcile both copies before marking a conflict reviewed.</p></div>
+            <div class="border-b border-red-100 px-5 py-4">
+                <h2 class="font-bold">Outgoing record conflicts needing review</h2>
+                <p class="mt-1 text-sm text-slate-500">These local changes were rejected by the central server, usually because its copy changed after the local baseline. They stay in the outbox until the two copies are reconciled.</p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="min-w-[760px] text-left text-sm">
+                    <thead class="bg-red-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-5 py-3">Record type</th><th class="px-5 py-3">Record ID</th><th class="px-5 py-3">Attempts</th><th class="px-5 py-3">Issue</th></tr></thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @forelse ($recordQueueConflicts as $item)
+                            <tr><td class="px-5 py-4">{{ $item->record_type }}</td><td class="px-5 py-4 font-mono text-xs">{{ $item->record_id }}</td><td class="px-5 py-4">{{ $item->attempts }}</td><td class="max-w-md whitespace-normal px-5 py-4 text-red-700">{{ $item->last_error ?: 'Review both copies before retrying.' }}</td></tr>
+                        @empty
+                            <tr><td colspan="4" class="px-5 py-8 text-center text-slate-500">There are no outgoing record conflicts needing review.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="overflow-hidden rounded-xl border border-red-200 bg-white shadow-sm">
+            <div class="border-b border-red-100 px-5 py-4"><h2 class="font-bold">Central changes rejected on this server</h2><p class="mt-1 text-sm text-slate-500">These are changes pulled from the Mac that conflicted with local edits. They are separate from the outgoing record conflicts above.</p></div>
             <div class="overflow-x-auto"><table class="min-w-[760px] text-left text-sm">
                 <thead class="bg-red-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-5 py-3">Change ID</th><th class="px-5 py-3">Type / ID</th><th class="px-5 py-3">Operation</th><th class="px-5 py-3">Issue</th><th class="px-5 py-3">Review</th></tr></thead>
                 <tbody class="divide-y divide-slate-100">
@@ -99,8 +118,8 @@
 
         <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <div class="border-b border-slate-200 px-5 py-4">
-                <h2 class="font-bold">Items needing attention</h2>
-                <p class="mt-1 text-sm text-slate-500">Temporary failures retry automatically. A conflict needs both copies reconciled before its outgoing item can be retried.</p>
+                <h2 class="font-bold">Patient changes waiting to sync</h2>
+                <p class="mt-1 text-sm text-slate-500">This table shows patient outbox items only. Other record changes and their conflicts are listed above.</p>
             </div>
             <div class="overflow-x-auto">
                 <table class="min-w-[760px] text-left text-sm">

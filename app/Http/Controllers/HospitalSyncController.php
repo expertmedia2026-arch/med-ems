@@ -23,6 +23,7 @@ class HospitalSyncController extends Controller
         foreach (['pending', 'failed', 'processing', 'conflict', 'sent'] as $status) {
             $counts[$status] = ($patientCounts[$status] ?? 0) + ($recordCounts[$status] ?? 0);
         }
+        $recordItems = $records->unresolved($hospitalId);
 
         return view('sync.outbox', [
             'counts' => $counts,
@@ -30,7 +31,8 @@ class HospitalSyncController extends Controller
             'conflicts' => $puller->unresolvedConflicts($hospitalId),
             'pullCursor' => DB::table('patient_sync_pull_cursors')->where('hospital_id', $hospitalId)->first(),
             'recordCounts' => $recordCounts,
-            'recordItems' => $records->unresolved($hospitalId),
+            'recordItems' => $recordItems,
+            'recordQueueConflicts' => $recordItems->where('status', 'conflict')->values(),
             'recordConflicts' => $records->unresolvedConflicts($hospitalId),
         ]);
     }
