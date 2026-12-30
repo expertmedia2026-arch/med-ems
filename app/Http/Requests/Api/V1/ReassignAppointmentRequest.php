@@ -18,7 +18,7 @@ class ReassignAppointmentRequest extends FormRequest
         return [
             'doctor_id' => [
                 'required',
-                'integer',
+
                 Rule::exists('users', 'id')->where('role', Role::Doctor->value)->where('is_active', true),
             ],
             'reason' => ['required', 'string', 'max:255'],

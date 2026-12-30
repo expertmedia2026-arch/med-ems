@@ -40,7 +40,7 @@ class LabReferralService
      *     selected_patient: Patient|null
      * }
      */
-    public function createFormData(?int $selectedPatientId = null, ?User $user = null): array
+    public function createFormData(int|string|null $selectedPatientId = null, ?User $user = null): array
     {
         $selectedPatient = $selectedPatientId ? Patient::find($selectedPatientId) : null;
 
@@ -68,7 +68,7 @@ class LabReferralService
      * @param  bool  $confirmNew  Confirms creation when likely duplicate patients were found.
      * @return array{visit: Visit|null, matches: Collection<int, Patient>, is_new: bool, total: ?float}
      */
-    public function create(array $data, int $requestedBy, bool $confirmNew, ?User $actor = null): array
+    public function create(array $data, int|string $requestedBy, bool $confirmNew, ?User $actor = null): array
     {
         if ($actor?->hasRole(Role::Lab)) {
             abort_if(! $actor->department_id, 403, 'Assign this staff member to a department first.');

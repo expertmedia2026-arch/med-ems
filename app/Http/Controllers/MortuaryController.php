@@ -6,6 +6,7 @@ use App\Http\Requests\MoveMortuaryCaseRequest;
 use App\Http\Requests\ReceiveMortuaryCaseRequest;
 use App\Http\Requests\ReleaseMortuaryCaseRequest;
 use App\Http\Requests\StoreExternalMortuaryCaseRequest;
+use App\Models\HospitalSetting;
 use App\Models\MortuaryCase;
 use App\Services\MortuaryCaseService;
 use Illuminate\Http\Request;
@@ -25,9 +26,9 @@ class MortuaryController extends Controller
         return view('mortuary.index', [
             'cases' => $mortuary->list($request->only('q', 'status')),
             'filters' => $request->only('q', 'status'),
-            'intakeFee' => \App\Models\HospitalSetting::current()->mortuary_intake_fee,
-            'dailyStorageFee' => \App\Models\HospitalSetting::current()->mortuary_daily_storage_fee,
-            'stateTaxDailyFee' => \App\Models\HospitalSetting::current()->state_mortuary_tax_daily_fee,
+            'intakeFee' => HospitalSetting::current()->mortuary_intake_fee,
+            'dailyStorageFee' => HospitalSetting::current()->mortuary_daily_storage_fee,
+            'stateTaxDailyFee' => HospitalSetting::current()->state_mortuary_tax_daily_fee,
         ]);
     }
 
@@ -50,7 +51,7 @@ class MortuaryController extends Controller
 
         $case = $mortuary->details($mortuaryCase);
         $mortuaryItems = $case->invoice?->items->where('category', 'mortuary')
-            ->filter(fn ($item) => $item->billable_type === $case->getMorphClass() && (int) $item->billable_id === (int) $case->id)
+            ->filter(fn ($item) => $item->billable_type === $case->getMorphClass() && $item->billable_id === $case->id)
             ?? collect();
         $intakeFeePaid = (float) $case->intake_fee <= 0 || (bool) $mortuaryItems
             ->firstWhere('description', 'Mortuary intake fee')?->is_paid;

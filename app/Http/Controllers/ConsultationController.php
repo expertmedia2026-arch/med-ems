@@ -103,7 +103,7 @@ class ConsultationController extends Controller
         $backUrl = $request->user()->hasRole('admin')
             ? route('patients.show', $visit->patient)
             : ($request->validated('from')
-                ? route('consultations.show', (int) $request->validated('from'))
+                ? route('consultations.show', $request->validated('from'))
                 : route('consultations.history.index'));
 
         return view('consultations.history', compact('visit', 'backUrl'));

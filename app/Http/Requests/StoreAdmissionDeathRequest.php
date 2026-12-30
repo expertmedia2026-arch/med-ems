@@ -24,7 +24,7 @@ class StoreAdmissionDeathRequest extends FormRequest
                 || $admission->attending_doctor_id === $actor->id
                 || ($actor->hasRole(Role::Doctor)
                     && $actor->department_id
-                    && (int) $actor->department_id === (int) $admission->department_id));
+                    && $actor->department_id === $admission->department_id));
     }
 
     public function rules(): array

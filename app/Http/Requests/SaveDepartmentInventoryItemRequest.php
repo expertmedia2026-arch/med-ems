@@ -26,7 +26,7 @@ class SaveDepartmentInventoryItemRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'department_id' => ['required', 'integer', 'exists:departments,id'],
+            'department_id' => ['required',  'exists:departments,id'],
             'name' => ['required', 'string', 'max:150', Rule::unique('department_inventory_items', 'name')->where('department_id', $this->input('department_id'))],
             'category' => ['nullable', 'string', 'max:80'],
             'unit' => ['required', 'string', 'max:40'],

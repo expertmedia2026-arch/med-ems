@@ -33,14 +33,14 @@ class LabAttachmentService
             $labRequest = $attachment->labRequest()->with('test')->first();
 
             return (bool) ($labRequest && $user->department_id
-                && (int) $labRequest->test?->department_id === (int) $user->department_id);
+                && $labRequest->test?->department_id === $user->department_id);
         }
 
         if ($user->hasRole(Role::Nurse)) {
             $labRequest = $attachment->labRequest()->with(['visit.admission'])->first();
 
             return (bool) ($labRequest?->visit?->admission
-                && (int) $labRequest->visit->admission->department_id === (int) $user->department_id);
+                && $labRequest->visit->admission->department_id === $user->department_id);
         }
 
         if (! $user->hasRole(Role::Doctor)) {
@@ -53,8 +53,8 @@ class LabAttachmentService
             && ($labRequest->requested_by === $user->id
                 || $labRequest->visit->status === VisitStatus::Completed
                 || ($labRequest->visit->admission
-                    && ((int) $labRequest->visit->admission->attending_doctor_id === (int) $user->id
-                        || ($user->department_id && (int) $labRequest->visit->admission->department_id === (int) $user->department_id)))));
+                    && ($labRequest->visit->admission->attending_doctor_id === $user->id
+                        || ($user->department_id && $labRequest->visit->admission->department_id === $user->department_id)))));
     }
 
     /**

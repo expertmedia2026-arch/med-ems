@@ -13,6 +13,6 @@ class LabReferralFormRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['patient' => ['nullable', 'integer', 'exists:patients,id']];
+        return ['patient' => ['nullable',  'exists:patients,id']];
     }
 }

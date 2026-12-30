@@ -24,7 +24,7 @@ class UpdateStaffRequest extends FormRequest
             'name' => ['required', 'string', 'max:150'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($staff?->id)],
             'role' => ['required', Rule::enum(Role::class)->except([Role::Patient])],
-            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'department_id' => ['nullable',  'exists:departments,id'],
             'password' => ['nullable', 'confirmed', Password::defaults()],
         ];
     }

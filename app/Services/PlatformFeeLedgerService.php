@@ -73,7 +73,7 @@ class PlatformFeeLedgerService
     public function workspaceLedger(Hospital $hospital): array
     {
         $previousHospitalId = $this->context->id();
-        $this->context->set((int) $hospital->id);
+        $this->context->set($hospital->id);
 
         try {
             $feeItems = InvoiceItem::withoutGlobalScope('hospital')
@@ -112,7 +112,7 @@ class PlatformFeeLedgerService
     }
 
     /** @param array{amount: numeric, remitted_at: string, reference?: string|null, note?: string|null} $data */
-    public function recordRemittance(Hospital $hospital, array $data, int $recordedBy): PlatformRemittance
+    public function recordRemittance(Hospital $hospital, array $data, int|string $recordedBy): PlatformRemittance
     {
         return DB::transaction(function () use ($hospital, $data, $recordedBy): PlatformRemittance {
             $hospital = Hospital::query()->lockForUpdate()->findOrFail($hospital->id);
@@ -139,7 +139,7 @@ class PlatformFeeLedgerService
             }
 
             $previousHospitalId = $this->context->id();
-            $this->context->set((int) $hospital->id);
+            $this->context->set($hospital->id);
 
             try {
                 return PlatformRemittance::create([

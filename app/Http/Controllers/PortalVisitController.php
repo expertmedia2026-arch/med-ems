@@ -60,10 +60,10 @@ class PortalVisitController extends Controller
     /**
      * Resolves the authenticated patient's identifier or rejects users without a linked patient record.
      */
-    private function patientId(Request $request): int
+    private function patientId(Request $request): int|string
     {
         abort_unless($request->user()->patient_id, 403);
 
-        return (int) $request->user()->patient_id;
+        return $request->user()->patient_id;
     }
 }

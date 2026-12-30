@@ -20,7 +20,7 @@ class NurseRosterController extends Controller
     {
         $validated = $request->validate([
             'week' => ['nullable', 'date_format:Y-m-d'],
-            'department' => ['nullable', 'integer', 'exists:departments,id'],
+            'department' => ['nullable',  'exists:departments,id'],
             'search' => ['nullable', 'string', 'max:100'],
         ]);
         $weekStart = Carbon::parse($validated['week'] ?? now()->toDateString())

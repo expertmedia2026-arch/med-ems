@@ -16,7 +16,7 @@ class ConsultationOrderService
     public function __construct(private readonly BillingService $billing) {}
 
     /** Add a priced service from the visit's department to its invoice. */
-    public function orderDepartmentService(Visit $visit, int $serviceId, int $quantity, User $doctor): void
+    public function orderDepartmentService(Visit $visit, int|string $serviceId, int $quantity, User $doctor): void
     {
         DB::transaction(function () use ($visit, $serviceId, $quantity, $doctor): void {
             $visit = Visit::query()->lockForUpdate()->findOrFail($visit->id);
@@ -41,7 +41,7 @@ class ConsultationOrderService
     }
 
     /** Remove an unpaid service order from an open consultation. */
-    public function removeDepartmentService(Visit $visit, int $orderId, User $doctor): bool
+    public function removeDepartmentService(Visit $visit, int|string $orderId, User $doctor): bool
     {
         return DB::transaction(function () use ($visit, $orderId, $doctor): bool {
             $visit = Visit::query()->lockForUpdate()->findOrFail($visit->id);

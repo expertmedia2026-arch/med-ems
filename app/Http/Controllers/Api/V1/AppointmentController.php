@@ -75,7 +75,7 @@ class AppointmentController extends Controller
     {
         $appointment = $booking->reassignDoctor(
             $appointment,
-            (int) $request->validated('doctor_id'),
+            $request->validated('doctor_id'),
             $request->user(),
             $request->validated('reason'),
         );

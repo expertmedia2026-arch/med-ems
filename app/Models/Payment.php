@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UsesUuidPrimaryKey;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Payment extends Model
 {
+    use UsesUuidPrimaryKey;
+
     protected $guarded = [];
 
     protected function casts(): array
@@ -20,7 +23,7 @@ class Payment extends Model
         // Sequential, unique receipt number, e.g. RCP-261009-00012
         static::created(function (Payment $payment) {
             $payment->forceFill([
-                'receipt_number' => 'RCP-' . $payment->created_at->format('ymd') . '-' . str_pad($payment->id, 5, '0', STR_PAD_LEFT),
+                'receipt_number' => 'RCP-'.$payment->created_at->format('ymd').'-'.str_pad((string) ($payment->legacy_id ?? $payment->id), 5, '0', STR_PAD_LEFT),
             ])->saveQuietly();
         });
 

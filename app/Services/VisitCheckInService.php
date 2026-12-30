@@ -75,7 +75,7 @@ class VisitCheckInService
      * @param  int  $requestedBy  User ID recorded as requester for each lab test.
      * @return Visit|null Created lab-only visit, or null when the appointment cannot create one.
      */
-    public function fromLabAppointment(Appointment $appointment, int $requestedBy): ?Visit
+    public function fromLabAppointment(Appointment $appointment, int|string $requestedBy): ?Visit
     {
         $visit = DB::transaction(function () use ($appointment, $requestedBy) {
             $appointment = $this->lockScheduledAppointment($appointment);
@@ -114,7 +114,7 @@ class VisitCheckInService
         if ($visit) {
             $testDepartments = $visit->labRequests()->with('test')->get()->pluck('test.department_id');
             app(WorkflowNotificationService::class)->labStaff(
-                (int) $visit->hospital_id,
+                $visit->hospital_id,
                 $testDepartments,
                 "A lab appointment for {$visit->patient->full_name} ({$visit->patient->hospital_number}) has been checked in.",
             );
@@ -131,12 +131,12 @@ class VisitCheckInService
      * admission or visit returns null. Billing and nurse notification follow creation.
      *
      * @param  Appointment  $appointment  Scheduled doctor appointment being checked in.
-     * @param  int  $consultationTypeId  Active consultation type selected for the visit.
+     * @param  int|string  $consultationTypeId  Active consultation type selected for the visit.
      * @return Visit|null Created visit, or null when the patient already has an admission or active visit.
      */
     public function fromDoctorAppointment(
         Appointment $appointment,
-        int $consultationTypeId
+        int|string $consultationTypeId
     ): ?Visit {
         $visit = DB::transaction(function () use ($appointment, $consultationTypeId) {
             $appointment = $this->lockScheduledAppointment($appointment);
@@ -186,7 +186,7 @@ class VisitCheckInService
      * @param  Appointment  $appointment  Appointment whose doctor determines the department.
      * @return int|null Doctor's department ID, or null when no doctor/department is assigned.
      */
-    public function doctorDepartmentId(Appointment $appointment): ?int
+    public function doctorDepartmentId(Appointment $appointment): int|string|null
     {
         $appointment->loadMissing('doctor');
 

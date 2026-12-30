@@ -196,7 +196,7 @@ class ConsultationService
     /** Enforce department membership and prevent access to a visit assigned to another doctor. */
     public function assertAssignedToDoctor(Visit $visit, User $doctor): void
     {
-        abort_unless($doctor->department_id && (int) $visit->department_id === (int) $doctor->department_id, 403,
+        abort_unless($doctor->department_id && $visit->department_id === $doctor->department_id, 403,
             'This consultation belongs to another department.');
         abort_unless($visit->doctor_id === null || $visit->doctor_id === $doctor->id, 403, 'This patient is assigned to another doctor.');
     }

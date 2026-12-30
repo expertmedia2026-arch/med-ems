@@ -34,7 +34,7 @@ class PatientInvitationAcceptanceService
         $invitation = PatientInvitation::findByToken($token);
 
         if ($invitation) {
-            $this->context->set((int) $invitation->hospital_id);
+            $this->context->set($invitation->hospital_id);
         }
 
         if (! $invitation

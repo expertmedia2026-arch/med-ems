@@ -22,7 +22,7 @@ use RuntimeException;
 
 class UrologyCentreFoundationSeeder extends Seeder
 {
-    public int $hospitalId = 1;
+    public int|string $hospitalId = 1;
 
     private const PASSWORD = 'password';
 
@@ -85,7 +85,9 @@ class UrologyCentreFoundationSeeder extends Seeder
 
     public function run(): void
     {
-        $hospital = Hospital::query()->find($this->hospitalId);
+        $hospital = DB::getDriverName() === 'pgsql' && DB::getSchemaBuilder()->hasColumn('hospitals', 'legacy_id') && is_numeric($this->hospitalId)
+            ? Hospital::query()->where('legacy_id', (int) $this->hospitalId)->first()
+            : Hospital::query()->find($this->hospitalId);
         if (! $hospital) {
             throw new RuntimeException("Hospital ID {$this->hospitalId} does not exist.");
         }
@@ -314,15 +316,15 @@ class UrologyCentreFoundationSeeder extends Seeder
                     'last_name' => $lastName,
                     'gender' => $gender,
                     'date_of_birth' => $dateOfBirth,
-                    'phone' => sprintf('070%02d%06d', $this->hospitalId % 100, $number),
+                    'phone' => sprintf('070%02d%06d', is_numeric($this->hospitalId) ? (int) $this->hospitalId % 100 : crc32($this->hospitalId) % 100, $number),
                     'address' => $locations[$index % count($locations)].', Enugu',
                     'blood_group' => ['O+', 'A+', 'B+', 'AB+'][$index % 4],
                     'genotype' => ['AA', 'AA', 'AS', 'AA'][$index % 4],
                     'allergies' => $number % 13 === 0 ? 'Penicillin' : null,
                     'next_of_kin_name' => 'Chinwe '.$lastName,
-                    'next_of_kin_phone' => sprintf('071%02d%06d', $this->hospitalId % 100, $number),
+                    'next_of_kin_phone' => sprintf('071%02d%06d', is_numeric($this->hospitalId) ? (int) $this->hospitalId % 100 : crc32($this->hospitalId) % 100, $number),
                     'is_nhis' => $isNhis,
-                    'nhis_number' => $isNhis ? sprintf('NHIS-UC-H%d-%05d', $this->hospitalId, $number) : null,
+                    'nhis_number' => $isNhis ? sprintf('NHIS-UC-H%s-%05d', $this->hospitalId, $number) : null,
                 ],
             );
         }

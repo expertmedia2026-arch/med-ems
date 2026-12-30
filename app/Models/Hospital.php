@@ -2,17 +2,23 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UsesUuidPrimaryKey;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Hospital extends Model
 {
+    use UsesUuidPrimaryKey;
+
     protected $guarded = [];
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return [
+            'is_active' => 'boolean',
+            'offline_enabled' => 'boolean',
+        ];
     }
 
     public function isStandalonePharmacy(): bool

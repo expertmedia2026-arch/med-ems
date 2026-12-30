@@ -36,7 +36,7 @@ use RuntimeException;
 class MaternityWorkflowDemoSeeder extends Seeder
 {
     /** The command may replace this value to seed another hospital safely. */
-    public int $hospitalId = 1;
+    public int|string $hospitalId = 1;
 
     /** Replace this hospital's existing synthetic cohort before rebuilding it. */
     public bool $refreshExisting = false;
@@ -182,7 +182,9 @@ class MaternityWorkflowDemoSeeder extends Seeder
     /** Seed the selected hospital atomically and make repeat runs a safe no-op. */
     public function run(BillingService $billing, MaternityService $maternity): void
     {
-        $hospital = Hospital::query()->find($this->hospitalId);
+        $hospital = DB::getDriverName() === 'pgsql' && DB::getSchemaBuilder()->hasColumn('hospitals', 'legacy_id') && is_numeric($this->hospitalId)
+            ? Hospital::query()->where('legacy_id', (int) $this->hospitalId)->first()
+            : Hospital::query()->find($this->hospitalId);
         if (! $hospital) {
             throw new RuntimeException("Hospital ID {$this->hospitalId} does not exist.");
         }
@@ -350,7 +352,7 @@ class MaternityWorkflowDemoSeeder extends Seeder
             $laborStartedAt = $deliveryAt?->copy()->subHours(6 + ($index % 4)) ?? now()->subHours(4);
             $firstAntenatalAt = $laborStartedAt->copy()->subDays(28 * $case['antenatal_visits']);
             $mother = Patient::create([
-                'hospital_number' => sprintf('MAT-DEMO-%d-%02d', $this->hospitalId, $caseNumber),
+                'hospital_number' => sprintf('MAT-DEMO-%s-%02d', $this->hospitalId, $caseNumber),
                 'first_name' => $firstName,
                 'last_name' => $lastName,
                 'gender' => 'female',
@@ -391,7 +393,7 @@ class MaternityWorkflowDemoSeeder extends Seeder
                 'updated_at' => $laborStartedAt,
             ]);
             $admission = Admission::create([
-                'admission_number' => sprintf('MAT-DEMO-%d-ADM-%02d', $this->hospitalId, $caseNumber),
+                'admission_number' => sprintf('MAT-DEMO-%s-ADM-%02d', $this->hospitalId, $caseNumber),
                 'visit_id' => $admissionVisit->id,
                 'patient_id' => $mother->id,
                 'department_id' => $resources['maternity_ward']->id,

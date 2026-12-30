@@ -39,7 +39,7 @@ class StaffInvitationService
         $invitation = StaffInvitation::findByToken($token);
 
         if ($invitation) {
-            $this->context->set((int) $invitation->hospital_id);
+            $this->context->set($invitation->hospital_id);
         }
 
         if (! $invitation?->isUsable() || User::where('email', $invitation->email)->exists()) {
@@ -99,7 +99,7 @@ class StaffInvitationService
      * @param  User  $inviter  Account recorded as the issuer.
      * @return array{invitation: StaffInvitation, link: string, message: string, sent: bool} Invitation, plain acceptance URL, result message, and mail status.
      */
-    public function issue(string $email, Role $role, ?int $departmentId, User $inviter): array
+    public function issue(string $email, Role $role, int|string|null $departmentId, User $inviter): array
     {
         if ($role->isFinanceStaff()) {
             $departmentId = Department::where('name', Department::FINANCE_NAME)->value('id');

@@ -8,8 +8,8 @@ use App\Enums\WorkStatus;
 use App\Models\AdmissionInsulinMachineUse;
 use App\Models\MedicationAdministration;
 use App\Models\Prescription;
-use App\Models\Visit;
 use App\Models\User;
+use App\Models\Visit;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -198,7 +198,7 @@ class MedicationAdministrationService
      *
      * Non-admin staff without an assigned department are rejected.
      */
-    private function departmentScope(User $staff): ?int
+    private function departmentScope(User $staff): int|string|null
     {
         if ($staff->hasRole(Role::Admin)) {
             return null;
@@ -206,7 +206,7 @@ class MedicationAdministrationService
 
         abort_if(! $staff->department_id, 403, 'Your staff account must be assigned to a department to use nursing care.');
 
-        return (int) $staff->department_id;
+        return $staff->department_id;
     }
 
     /**
@@ -229,7 +229,7 @@ class MedicationAdministrationService
         $careDepartmentId = $visit->status === VisitStatus::Inpatient
             ? ($visit->admission()->where('status', 'active')->value('department_id') ?? $visit->department_id)
             : $visit->department_id;
-        abort_unless($departmentId === null || $departmentId === (int) $careDepartmentId, 403,
+        abort_unless($departmentId === null || (string) $departmentId === (string) $careDepartmentId, 403,
             'This visit belongs to another department. Only nurses assigned to the visit department can provide care.');
     }
 
@@ -242,7 +242,6 @@ class MedicationAdministrationService
             in_array($visit->status, [VisitStatus::Completed, VisitStatus::Inpatient, VisitStatus::InConsultation], true)
         );
     }
-
 
     /**
      * Reject discharge while any required prescription is unfilled or has too few administered doses.

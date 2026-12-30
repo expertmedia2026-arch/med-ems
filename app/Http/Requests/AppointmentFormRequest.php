@@ -14,7 +14,7 @@ class AppointmentFormRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'department_id' => ['nullable',  'exists:departments,id'],
             'patient' => ['nullable', 'string', 'max:50', 'exists:patients,hospital_number'],
         ];
     }

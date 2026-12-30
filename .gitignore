@@ -26,9 +26,13 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 .claude
-/docs
-!/docs/
+/docs/
+
+
 /docs/*
+!/docs/offline-server-guide.md
+!/docs/windows-offline-server-runbook.md
+!/docs/Command.md
 !/docs/project-handbook.md
 !/docs/postman/
 /docs/postman/*

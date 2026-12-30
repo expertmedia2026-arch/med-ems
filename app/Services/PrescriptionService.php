@@ -37,10 +37,10 @@ class PrescriptionService
      *
      * @param  Visit  $visit  Visit receiving the prescription.
      * @param  array<string, mixed>  $data  Validated prescription fields, including drug ID and requested quantity.
-     * @param  int  $doctorId  Prescribing doctor's user ID.
+     * @param  int|string  $doctorId  Prescribing doctor's user ID.
      * @return array{drug: Drug|null, error: string|null, reserved_quantity?: int, shortage?: int} Prescription outcome and reservation details when created.
      */
-    public function prescribe(Visit $visit, array $data, int $doctorId): array
+    public function prescribe(Visit $visit, array $data, int|string $doctorId): array
     {
         if ((HospitalSetting::current()->prescription_fulfillment_mode ?? 'in_house') === 'external') {
             $medicationName = trim((string) $data['medication_name']);
@@ -66,7 +66,7 @@ class PrescriptionService
         }
 
         $result = DB::transaction(function () use ($visit, $data, $doctorId) {
-            $drug = $this->inventory->lockDrug((int) $data['drug_id']);
+            $drug = $this->inventory->lockDrug($data['drug_id']);
             $allergies = strtolower($visit->patient->allergies ?? '');
             $matches = collect([$drug->name, $drug->generic_name])->filter()
                 ->contains(fn ($name) => $allergies !== '' && str_contains($allergies, strtolower($name)));
@@ -137,7 +137,7 @@ class PrescriptionService
         return DB::transaction(function () use ($visit, $prescription) {
             // Keep the same drug → reservation → prescription lock order used by
             // payment and dispensing so concurrent updates do not deadlock.
-            $this->inventory->lockDrug((int) $prescription->drug_id);
+            $this->inventory->lockDrug($prescription->drug_id);
             $prescription = Prescription::query()->lockForUpdate()->findOrFail($prescription->id);
             abort_unless($prescription->visit_id === $visit->id, 404);
             abort_unless($prescription->status === WorkStatus::Pending, 422);
@@ -161,10 +161,10 @@ class PrescriptionService
      * supplied doctor.
      *
      * @param  Visit  $visit  Consultation whose prescriptions should be sent to pharmacy.
-     * @param  int  $doctorId  Doctor ID that must own the active consultation.
+     * @param  int|string  $doctorId  Doctor ID that must own the active consultation.
      * @return int Number of prescription rows marked as ordered.
      */
-    public function placeOrder(Visit $visit, int $doctorId): int
+    public function placeOrder(Visit $visit, int|string $doctorId): int
     {
         abort_unless((HospitalSetting::current()->prescription_fulfillment_mode ?? 'in_house') === 'in_house', 422, 'This hospital issues external prescriptions.');
 

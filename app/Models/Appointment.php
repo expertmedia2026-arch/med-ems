@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\AppointmentStatus;
+use App\Models\Concerns\UsesUuidPrimaryKey;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -10,13 +11,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Appointment extends Model
 {
+    use UsesUuidPrimaryKey;
+
     protected $guarded = [];
 
     protected function casts(): array
     {
         return [
             'scheduled_at' => 'datetime',
-            'status'       => AppointmentStatus::class,
+            'status' => AppointmentStatus::class,
         ];
     }
 

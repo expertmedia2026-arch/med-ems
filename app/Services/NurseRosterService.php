@@ -43,7 +43,7 @@ class NurseRosterService
             ->when(! $isManager, fn ($query) => $query->whereKey($viewer->id))
             ->when($viewer->hasRole(Role::ChiefNurse), fn ($query) => $query->where('role', Role::Nurse->value))
             ->when($scopeDepartmentId !== null, fn ($query) => $query->where('department_id', $scopeDepartmentId))
-            ->when($isManager && $scopeDepartmentId === null && filled($filters['department'] ?? null), fn ($query) => $query->where('department_id', (int) $filters['department']))
+            ->when($isManager && $scopeDepartmentId === null && filled($filters['department'] ?? null), fn ($query) => $query->where('department_id', $filters['department']))
             ->when($isManager && filled($filters['search'] ?? null), function ($query) use ($filters) {
                 $search = mb_strtolower(trim((string) $filters['search']));
                 $query->whereRaw('LOWER(name) LIKE ?', ['%'.$search.'%']);
@@ -197,7 +197,7 @@ class NurseRosterService
     /**
      * Resolve the roster manager's department restriction, or null for administrators/chief nurses.
      */
-    private function managerDepartmentId(User $manager): ?int
+    private function managerDepartmentId(User $manager): int|string|null
     {
         if ($manager->hasRole(Role::Admin, Role::ChiefNurse)) {
             return null;

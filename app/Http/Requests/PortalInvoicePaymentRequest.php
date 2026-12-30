@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class PortalInvoicePaymentRequest extends FormRequest
 {
@@ -15,7 +16,7 @@ class PortalInvoicePaymentRequest extends FormRequest
     {
         return [
             'item_ids' => ['required', 'array', 'min:1'],
-            'item_ids.*' => ['integer'],
+            'item_ids.*' => [Rule::anyOf(['integer', 'uuid'])],
         ];
     }
 

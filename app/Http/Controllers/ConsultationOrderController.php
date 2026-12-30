@@ -15,13 +15,13 @@ class ConsultationOrderController extends Controller
     public function storeDepartmentService(Request $request, Visit $visit, ConsultationOrderService $orders): RedirectResponse
     {
         $data = $request->validate([
-            'department_service_id' => ['required', 'integer'],
+            'department_service_id' => ['required'],
             'quantity' => ['required', 'integer', 'min:1', 'max:100'],
         ]);
 
         $orders->orderDepartmentService(
             $visit,
-            (int) $data['department_service_id'],
+            $data['department_service_id'],
             (int) $data['quantity'],
             $request->user(),
         );

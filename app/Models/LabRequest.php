@@ -3,20 +3,23 @@
 namespace App\Models;
 
 use App\Enums\WorkStatus;
+use App\Models\Concerns\UsesUuidPrimaryKey;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 class LabRequest extends Model
 {
+    use UsesUuidPrimaryKey;
+
     protected $guarded = [];
 
     protected function casts(): array
     {
         return [
-            'status'       => WorkStatus::class,
+            'status' => WorkStatus::class,
             'completed_at' => 'datetime',
             'result_reviewed_at' => 'datetime',
         ];
@@ -46,6 +49,7 @@ class LabRequest extends Model
     {
         return $this->belongsTo(User::class, 'result_reviewed_by');
     }
+
     public function scopePending($query)
     {
         return $query->where('status', WorkStatus::Pending->value);
@@ -55,11 +59,11 @@ class LabRequest extends Model
     {
         return $query->where('status', WorkStatus::Completed->value);
     }
+
     public function attachments(): HasMany
     {
         return $this->hasMany(LabAttachment::class);
-    }   
-
+    }
 
     public function invoiceItem(): MorphOne
     {

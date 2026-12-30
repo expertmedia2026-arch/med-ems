@@ -17,9 +17,9 @@ class WalkInCheckInRequest extends FormRequest
     {
         return [
             'complaint' => ['nullable', 'string', 'max:500'],
-            'department_id' => ['required', 'integer', 'exists:departments,id'],
+            'department_id' => ['required',  'exists:departments,id'],
             'consultation_type_id' => [
-                'required', 'integer',
+                'required',
                 Rule::exists('consultation_types', 'id')->where('department_id', $this->input('department_id'))->where('is_active', true),
             ],
             'doctor_id' => [

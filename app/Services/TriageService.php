@@ -2,12 +2,12 @@
 
 namespace App\Services;
 
-use App\Enums\VisitStatus;
-use App\Models\User;
-use App\Models\Visit;
 use App\Enums\Role;
+use App\Enums\VisitStatus;
 use App\Models\Department;
 use App\Models\EmergencyObservation;
+use App\Models\User;
+use App\Models\Visit;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -180,7 +180,7 @@ class TriageService
     private function assertDepartmentAccess(Visit $visit, User $staff): void
     {
         abort_unless($staff->hasRole(Role::Admin) || ($staff->hasRole(Role::Nurse)
-            && ($staff->isCentralVitalsNurse() || (int) $staff->department_id === (int) $visit->department_id)), 403,
+            && ($staff->isCentralVitalsNurse() || $staff->department_id === $visit->department_id)), 403,
             'This visit belongs to another department. Only its assigned nurse or a nurse assigned to OPD can record vitals.');
     }
 }

@@ -34,7 +34,7 @@ class PlatformFeeController extends Controller
             'note' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $ledger->recordRemittance($hospital, $data, (int) $request->user()->id);
+        $ledger->recordRemittance($hospital, $data, $request->user()->id);
 
         return redirect()->route('global-admin.platform-fees.show', $hospital)
             ->with('success', 'The remittance was recorded. The workspace balance has been updated.');

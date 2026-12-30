@@ -3,14 +3,19 @@
 namespace App\Models;
 
 use App\Enums\VisitStatus;
+use App\Models\Concerns\UsesUuidPrimaryKey;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class Patient extends Model
 {
+    use UsesUuidPrimaryKey;
+
     protected $guarded = [];
 
     protected function casts(): array
@@ -34,11 +39,42 @@ class Patient extends Model
 
     public static function nextHospitalNumber(): string
     {
-        $next = (self::max('id') ?? 0) + 1;
-        $hospitalName = HospitalSetting::current()->name;
-        $prefix = self::hospitalNumberPrefix($hospitalName);
+        $sequenceColumn = Schema::hasColumn('patients', 'legacy_id') ? 'legacy_id' : 'id';
+        $hospitalSetting = HospitalSetting::current();
+        $prefix = self::hospitalNumberPrefix($hospitalSetting->name);
+        $year = now()->format('y');
+        $numberPrefix = $prefix.'-'.$year.'-';
+        $existingSequence = self::query()
+            ->where('hospital_number', 'like', $numberPrefix.'%')
+            ->pluck('hospital_number')
+            ->map(function (string $hospitalNumber) use ($numberPrefix): int {
+                $sequence = substr($hospitalNumber, strlen($numberPrefix));
 
-        return $prefix.'-'.now()->format('y').'-'.str_pad((string) $next, 5, '0', STR_PAD_LEFT);
+                return ctype_digit($sequence) ? (int) $sequence : 0;
+            })
+            ->max() ?? 0;
+        $next = max((int) (self::max($sequenceColumn) ?? 0), $existingSequence) + 1;
+
+        $hospitalId = $hospitalSetting->hospital_id;
+        if ($hospitalId !== null && Schema::hasTable('hospital_patient_number_sequences')) {
+            $next = (int) DB::selectOne(
+                <<<'SQL'
+                INSERT INTO hospital_patient_number_sequences (hospital_id, last_number, created_at, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT (hospital_id) DO UPDATE SET
+                    last_number = CASE
+                        WHEN hospital_patient_number_sequences.last_number >= excluded.last_number
+                            THEN hospital_patient_number_sequences.last_number + 1
+                        ELSE excluded.last_number
+                    END,
+                    updated_at = excluded.updated_at
+                RETURNING last_number
+                SQL,
+                [$hospitalId, $next, now(), now()],
+            )->last_number;
+        }
+
+        return $numberPrefix.str_pad((string) $next, 5, '0', STR_PAD_LEFT);
     }
 
     private static function hospitalNumberPrefix(?string $hospitalName): string

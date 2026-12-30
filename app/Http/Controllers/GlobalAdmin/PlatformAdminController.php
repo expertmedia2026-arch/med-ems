@@ -56,7 +56,7 @@ class PlatformAdminController extends Controller
     public function toggle(Request $request, User $user): RedirectResponse
     {
         abort_unless($user->is_global_admin && $user->hospital_id === null, 404);
-        abort_if((int) $request->user()->id === (int) $user->id, 422, 'You cannot deactivate your own platform admin account.');
+        abort_if($request->user()->id === $user->id, 422, 'You cannot deactivate your own platform admin account.');
 
         $wasActive = (bool) $user->is_active;
         DB::table('users')->where('id', $user->id)->update([

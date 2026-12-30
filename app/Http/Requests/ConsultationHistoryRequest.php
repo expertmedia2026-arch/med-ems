@@ -13,6 +13,6 @@ class ConsultationHistoryRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['from' => ['nullable', 'integer', 'exists:visits,id']];
+        return ['from' => ['nullable',  'exists:visits,id']];
     }
 }

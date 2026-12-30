@@ -81,7 +81,7 @@ class PortalInvoiceController extends Controller
         $reference = $data['reference'] ?? $data['trxref'];
 
         abort_unless($request->user()->patient_id, 403);
-        $attempt = $payments->findForPatient($reference, (int) $request->user()->patient_id);
+        $attempt = $payments->findForPatient($reference, $request->user()->patient_id);
 
         abort_unless($attempt, 404);
 

@@ -56,7 +56,7 @@ class StandalonePharmacySaleService
     }
 
     /** @param array<string, mixed> $data */
-    public function createSale(array $data, int $userId): PharmacySale
+    public function createSale(array $data, int|string $userId): PharmacySale
     {
         return DB::transaction(function () use ($data, $userId): PharmacySale {
             $preparedItems = [];

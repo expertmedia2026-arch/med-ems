@@ -17,7 +17,7 @@ class PortalAppointmentRequest extends FormRequest
     {
         return [
             'type' => ['required', 'in:consultation,lab'],
-            'department_id' => ['required_if:type,consultation', 'nullable', 'integer', 'exists:departments,id'],
+            'department_id' => ['required_if:type,consultation', 'nullable',  'exists:departments,id'],
             'doctor_id' => [
                 'required_if:type,consultation', 'nullable',
                 Rule::exists('users', 'id')->where('role', Role::Doctor->value)->where('is_active', true)

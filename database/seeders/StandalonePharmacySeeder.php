@@ -21,7 +21,7 @@ use RuntimeException;
 class StandalonePharmacySeeder extends Seeder
 {
     /** Change this value to seed a different standalone pharmacy. */
-    public int $hospitalId = 13;
+    public int|string $hospitalId = 13;
 
     private const DEMO_SALE_PREFIX = 'SP-DEMO-';
 
@@ -59,7 +59,9 @@ class StandalonePharmacySeeder extends Seeder
 
     public function run(StandalonePharmacySaleService $sales): void
     {
-        $hospital = Hospital::query()->find($this->hospitalId);
+        $hospital = DB::getDriverName() === 'pgsql' && DB::getSchemaBuilder()->hasColumn('hospitals', 'legacy_id') && is_numeric($this->hospitalId)
+            ? Hospital::query()->where('legacy_id', (int) $this->hospitalId)->first()
+            : Hospital::query()->find($this->hospitalId);
 
         if (! $hospital) {
             throw new RuntimeException("Hospital ID {$this->hospitalId} does not exist.");

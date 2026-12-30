@@ -35,7 +35,7 @@ use RuntimeException;
 
 class UrologyCentreWorkflowSeeder extends Seeder
 {
-    public int $hospitalId = 1;
+    public int|string $hospitalId = 1;
 
     private const MARKER = '[UROLOGY_CENTRE_DEMO]';
 
@@ -47,7 +47,9 @@ class UrologyCentreWorkflowSeeder extends Seeder
         PharmacyService $pharmacy,
         MedicationAdministrationService $medicationAdministration,
     ): void {
-        $hospital = Hospital::query()->find($this->hospitalId);
+        $hospital = DB::getDriverName() === 'pgsql' && DB::getSchemaBuilder()->hasColumn('hospitals', 'legacy_id') && is_numeric($this->hospitalId)
+            ? Hospital::query()->where('legacy_id', (int) $this->hospitalId)->first()
+            : Hospital::query()->find($this->hospitalId);
         if (! $hospital) {
             throw new RuntimeException("Hospital ID {$this->hospitalId} does not exist.");
         }
@@ -153,7 +155,7 @@ class UrologyCentreWorkflowSeeder extends Seeder
                     $invoice,
                     $invoice->items()->where('category', 'registration')->get(),
                     $resources['cashier'],
-                    sprintf('URO-H%d-REG-%02d', $this->hospitalId, $index + 1),
+                    sprintf('URO-H%s-REG-%02d', $this->hospitalId, $index + 1),
                     now()->subDays(80 - $index),
                 );
             }
@@ -449,7 +451,7 @@ class UrologyCentreWorkflowSeeder extends Seeder
                 'closed_at' => $admittedAt,
             ]);
             $admission = Admission::create([
-                'admission_number' => sprintf('URO-H%d-ADM-%02d', $this->hospitalId, $caseIndex + 1),
+                'admission_number' => sprintf('URO-H%s-ADM-%02d', $this->hospitalId, $caseIndex + 1),
                 'visit_id' => $visit->id,
                 'patient_id' => $patient->id,
                 'department_id' => $resources['ward']->id,

@@ -7,6 +7,7 @@ use Database\Seeders\FullHospitalWorkflowSeeder;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 #[Signature('hospital:seed-full-demo
@@ -25,14 +26,13 @@ class SeedFullHospitalDemo extends Command
             return self::FAILURE;
         }
 
-        $hospitalId = filter_var($this->option('hospital'), FILTER_VALIDATE_INT, [
-            'options' => ['min_range' => 1],
-        ]);
-        if ($hospitalId === false) {
-            $this->error('Provide a positive hospital ID, for example: php artisan hospital:seed-full-demo --hospital=5');
+        $hospitalId = (string) $this->option('hospital');
+        if ($hospitalId === '' || (! ctype_digit($hospitalId) && ! Str::isUuid($hospitalId))) {
+            $this->error('Provide a positive hospital ID or UUID, for example: php artisan hospital:seed-full-demo --hospital=<hospital-id>');
 
             return self::FAILURE;
         }
+        $hospitalId = ctype_digit($hospitalId) ? (int) $hospitalId : $hospitalId;
 
         foreach ([$foundation, $workflow] as $seeder) {
             $seeder->hospitalId = $hospitalId;

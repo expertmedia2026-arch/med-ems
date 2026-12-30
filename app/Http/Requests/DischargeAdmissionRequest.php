@@ -20,7 +20,7 @@ class DischargeAdmissionRequest extends FormRequest
                 || $admission->attending_doctor_id === $this->user()->id
                 || ($this->user()->hasRole(Role::Doctor)
                     && $this->user()->department_id
-                    && (int) $this->user()->department_id === (int) $admission->department_id));
+                    && $this->user()->department_id === $admission->department_id));
     }
 
     public function rules(): array

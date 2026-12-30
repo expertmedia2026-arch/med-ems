@@ -228,7 +228,7 @@ class DashboardService
     }
 
     /** Build consultation, inpatient, and lab-request cards for the given doctor. */
-    private function doctor(int $doctorId): array
+    private function doctor(int|string $doctorId): array
     {
         $departmentId = auth()->user()->department_id;
         $admissionScope = fn ($query) => $query->where(fn ($scope) => $scope

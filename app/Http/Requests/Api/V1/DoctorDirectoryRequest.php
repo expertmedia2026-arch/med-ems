@@ -13,6 +13,6 @@ class DoctorDirectoryRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['department_id' => ['nullable', 'integer', 'exists:departments,id']];
+        return ['department_id' => ['nullable',  'exists:departments,id']];
     }
 }

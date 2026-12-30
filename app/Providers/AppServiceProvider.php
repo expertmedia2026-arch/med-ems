@@ -4,9 +4,13 @@ namespace App\Providers;
 
 use App\Models\Hospital;
 use App\Models\HospitalSetting;
+use App\Models\Patient;
 use App\Models\PatientInvitation;
 use App\Models\StaffInvitation;
 use App\Models\User;
+use App\Observers\HospitalRecordSyncObserver;
+use App\Observers\PatientSyncChangeObserver;
+use App\Observers\PatientSyncObserver;
 use App\Services\PasswordResetService;
 use App\Support\HospitalContext;
 use Illuminate\Auth\Middleware\RedirectIfAuthenticated;
@@ -16,6 +20,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
@@ -27,6 +32,14 @@ use Illuminate\Support\ServiceProvider;
  */
 class AppServiceProvider extends ServiceProvider
 {
+    private const MODEL_ROUTE_PARAMETERS = [
+        'admission', 'appointment', 'attachment', 'consultationServiceOrder', 'consultation_type',
+        'department', 'doctor', 'doctorAvailability', 'drug', 'emergencyPharmacyItem',
+        'externalLabRequest', 'hospital', 'invitation', 'invoice', 'item', 'labRequest', 'labTest',
+        'maternityEpisode', 'mortuaryCase', 'notification', 'patient', 'payment', 'prescription',
+        'sale', 'staff', 'surgeryBooking', 'user', 'visit', 'witness',
+    ];
+
     /**
      * Give each request or command lifecycle its own mutable tenant context.
      */
@@ -40,7 +53,20 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $this->registerModelRoutePatterns();
         $this->registerHospitalScopes();
+        Patient::observe(PatientSyncObserver::class);
+        Patient::observe(PatientSyncChangeObserver::class);
+
+        foreach ((array) config('offline_sync.records', []) as $table => $_columns) {
+            foreach (glob(app_path('Models/*.php')) ?: [] as $file) {
+                $class = 'App\\Models\\'.basename($file, '.php');
+                if (class_exists($class) && is_subclass_of($class, Model::class) && (new $class)->getTable() === $table) {
+                    $class::observe(HospitalRecordSyncObserver::class);
+                    break;
+                }
+            }
+        }
 
         ResetPassword::createUrlUsing(fn (User $user, string $token): string => route('password.reset', [
             'token' => $token,
@@ -63,6 +89,15 @@ class AppServiceProvider extends ServiceProvider
             $view->with('hospital', $hospital);
             $view->with('hospitalModules', $hospital->hospital?->modules()->where('enabled', true)->pluck('module')->all() ?? []);
         });
+    }
+
+    private function registerModelRoutePatterns(): void
+    {
+        $uuidOrLegacyIdPattern = '(?:[0-9]+|[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12})';
+
+        foreach (self::MODEL_ROUTE_PARAMETERS as $parameter) {
+            Route::pattern($parameter, $uuidOrLegacyIdPattern);
+        }
     }
 
     private function registerHospitalScopes(): void
@@ -107,7 +142,7 @@ class AppServiceProvider extends ServiceProvider
                     $hospitalId = $user?->hospital_id;
 
                     if ($hospitalId) {
-                        $context->set((int) $hospitalId);
+                        $context->set($hospitalId);
                     }
                 }
 

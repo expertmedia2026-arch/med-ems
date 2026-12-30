@@ -21,8 +21,8 @@ class BillingOperationsService
     /**
      * Return filtered invoices, collection totals, outstanding balance, and online payments for review.
      *
-     * @param string|null $status Optional supported invoice status filter.
-     * @param string|null $term Optional patient search term.
+     * @param  string|null  $status  Optional supported invoice status filter.
+     * @param  string|null  $term  Optional patient search term.
      * @return array<string, mixed> Paginated invoices, applied filter, totals, and online-payment review queue.
      */
     public function indexData(?string $status, ?string $term): array
@@ -59,9 +59,9 @@ class BillingOperationsService
      * available before payment is accepted. Returns null when the submitted item set is stale or
      * incomplete; patient-portal and triage notifications are sent after a payment is created.
      *
-     * @param array<string, mixed> $data Validated item IDs, payment method, and optional reference.
+     * @param  array<string, mixed>  $data  Validated item IDs, payment method, and optional reference.
      */
-    public function recordPayment(Invoice $invoice, array $data, int $receiverId): ?Payment
+    public function recordPayment(Invoice $invoice, array $data, int|string $receiverId): ?Payment
     {
         $payment = null;
         $wanted = array_values(array_unique($data['item_ids']));

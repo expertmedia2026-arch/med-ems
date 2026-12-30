@@ -118,7 +118,7 @@ class BillingOperationsController extends Controller
     public function confirmOnlinePayment(PaystackCallbackRequest $request, OnlinePaymentService $payments): array
     {
         $reference = $request->validated('reference') ?? $request->validated('trxref');
-        $attempt = $payments->findForPatient($reference, (int) $request->user()->patient_id);
+        $attempt = $payments->findForPatient($reference, $request->user()->patient_id);
         abort_unless($attempt, 404);
         try {
             $attempt = $payments->confirm($reference) ?? $attempt;

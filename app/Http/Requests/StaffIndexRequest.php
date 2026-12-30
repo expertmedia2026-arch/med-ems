@@ -18,7 +18,7 @@ class StaffIndexRequest extends FormRequest
         return [
             'q' => ['nullable', 'string', 'max:100'],
             'role' => ['nullable', Rule::enum(Role::class)->except([Role::Patient])],
-            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'department_id' => ['nullable',  'exists:departments,id'],
             'status' => ['nullable', 'in:active,inactive'],
         ];
     }

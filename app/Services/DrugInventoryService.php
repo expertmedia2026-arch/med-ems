@@ -21,7 +21,7 @@ class DrugInventoryService
      *
      * Must be called inside a transaction; the caller retains responsibility for committing it.
      */
-    public function lockDrug(int $drugId): Drug
+    public function lockDrug(int|string $drugId): Drug
     {
         $drug = Drug::query()->lockForUpdate()->findOrFail($drugId);
         $this->expireForLockedDrug($drug);
@@ -58,7 +58,7 @@ class DrugInventoryService
     public function ensurePrescriptionReserved(Prescription $prescription, ?CarbonInterface $expiresAt): bool
     {
         return DB::transaction(function () use ($prescription, $expiresAt) {
-            $drug = $this->lockDrug((int) $prescription->drug_id);
+            $drug = $this->lockDrug($prescription->drug_id);
             $reservation = PrescriptionStockReservation::query()
                 ->where('prescription_id', $prescription->id)
                 ->lockForUpdate()
@@ -138,10 +138,10 @@ class DrugInventoryService
      * Returns false if no live reservation exists or physical quantity is insufficient. Locks and
      * transaction boundaries ensure a successful fulfillment decrements stock exactly once.
      */
-    public function fulfillPrescription(Prescription $prescription, int $userId): bool
+    public function fulfillPrescription(Prescription $prescription, int|string $userId): bool
     {
         return DB::transaction(function () use ($prescription, $userId) {
-            $drug = $this->lockDrug((int) $prescription->drug_id);
+            $drug = $this->lockDrug($prescription->drug_id);
             $reservation = PrescriptionStockReservation::query()
                 ->where('prescription_id', $prescription->id)
                 ->lockForUpdate()
@@ -259,7 +259,7 @@ class DrugInventoryService
     }
 
     /** Add stock and record the restock movement atomically under a drug-row lock. */
-    public function restock(Drug $drug, int $quantity, int $userId, ?array $batch = null): Drug
+    public function restock(Drug $drug, int $quantity, int|string $userId, ?array $batch = null): Drug
     {
         return DB::transaction(function () use ($drug, $quantity, $userId, $batch) {
             $drug = Drug::query()->lockForUpdate()->findOrFail($drug->id);
@@ -293,7 +293,7 @@ class DrugInventoryService
     }
 
     /** Persist the stock movement audit row with before/after balances and optional prescription context. */
-    private function movement(Drug $drug, string $type, int $change, int $before, int $after, ?int $userId, ?int $prescriptionId = null, ?string $notes = null): void
+    private function movement(Drug $drug, string $type, int $change, int $before, int $after, int|string|null $userId, int|string|null $prescriptionId = null, ?string $notes = null): void
     {
         DrugStockMovement::create([
             'drug_id' => $drug->id,

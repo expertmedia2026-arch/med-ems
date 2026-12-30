@@ -2,6 +2,7 @@
 
 namespace App\Services\Api\V1;
 
+use App\Models\ConsultationType;
 use App\Models\Department;
 use App\Models\User;
 use App\Services\AppointmentBookingService;
@@ -35,7 +36,7 @@ class ReferenceDataService
     /**
      * Return departments available for API selection.
      *
-     * @return Collection<int, \App\Models\Department> Selection-ready department records.
+     * @return Collection<int, Department> Selection-ready department records.
      */
     public function departments(): Collection
     {
@@ -46,7 +47,7 @@ class ReferenceDataService
      * Return active consultation types for a department.
      *
      * @param  Department  $department  Department whose consultation types are requested.
-     * @return Collection<int, \App\Models\ConsultationType> Active consultation types.
+     * @return Collection<int, ConsultationType> Active consultation types.
      */
     public function consultationTypes(Department $department): Collection
     {
@@ -61,7 +62,7 @@ class ReferenceDataService
      * @param  int|null  $departmentId  Optional department filter.
      * @return Collection<int, User> Doctors returned by the booking eligibility rules.
      */
-    public function doctors(?int $departmentId): Collection
+    public function doctors(int|string|null $departmentId): Collection
     {
         return $this->appointments->doctorsForDepartment($departmentId);
     }

@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\UsesUuidPrimaryKey;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Vital extends Model
 {
+    use UsesUuidPrimaryKey;
+
     protected $guarded = [];
 
     protected function bloodPressure(): Attribute
@@ -44,11 +47,21 @@ class Vital extends Model
     {
         $alerts = [];
 
-        if ($this->temperature !== null && $this->temperature >= 38) $alerts[] = 'Fever';
-        if ($this->pulse && $this->pulse > 100)                      $alerts[] = 'High pulse';
-        if ($this->pulse && $this->pulse < 50)                       $alerts[] = 'Low pulse';
-        if ($this->bp_systolic && ($this->bp_systolic >= 140 || $this->bp_diastolic >= 90)) $alerts[] = 'High BP';
-        if ($this->spo2 && $this->spo2 < 95)                         $alerts[] = 'Low SpO₂';
+        if ($this->temperature !== null && $this->temperature >= 38) {
+            $alerts[] = 'Fever';
+        }
+        if ($this->pulse && $this->pulse > 100) {
+            $alerts[] = 'High pulse';
+        }
+        if ($this->pulse && $this->pulse < 50) {
+            $alerts[] = 'Low pulse';
+        }
+        if ($this->bp_systolic && ($this->bp_systolic >= 140 || $this->bp_diastolic >= 90)) {
+            $alerts[] = 'High BP';
+        }
+        if ($this->spo2 && $this->spo2 < 95) {
+            $alerts[] = 'Low SpO₂';
+        }
 
         return $alerts;
     }

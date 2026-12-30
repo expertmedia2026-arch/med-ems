@@ -34,10 +34,10 @@ class OnlinePaymentService
      * Find a payment attempt only when it belongs to the requesting patient.
      *
      * @param  string  $reference  Gateway/payment reference supplied by the caller.
-     * @param  int  $patientId  Patient identity used to constrain the lookup.
+     * @param  int|string  $patientId  Patient identity used to constrain the lookup.
      * @return OnlinePayment|null The matching attempt, or null when it is absent or belongs to someone else.
      */
-    public function findForPatient(string $reference, int $patientId): ?OnlinePayment
+    public function findForPatient(string $reference, int|string $patientId): ?OnlinePayment
     {
         return OnlinePayment::where('reference', $reference)
             ->where('patient_id', $patientId)
@@ -76,7 +76,7 @@ class OnlinePaymentService
             'amount' => $amount,
             'platform_fee_amount' => $platformFee,
             'subaccount_code' => $paymentAccount->paystack_subaccount_code,
-            'item_ids' => $items->pluck('id')->map(fn ($id) => (int) $id)->all(),
+            'item_ids' => $items->pluck('id')->all(),
         ]);
 
         try {
@@ -265,8 +265,8 @@ class OnlinePaymentService
     private function notifyPaymentReview(OnlinePayment $attempt): void
     {
         $attempt->loadMissing('patient');
-        $hospitalId = (int) $attempt->patient?->hospital_id;
-        if ($hospitalId <= 0) {
+        $hospitalId = $attempt->patient?->hospital_id;
+        if (! $hospitalId) {
             return;
         }
 
@@ -288,7 +288,7 @@ class OnlinePaymentService
      */
     public function hasPendingOverlap(Invoice $invoice, Collection $items): bool
     {
-        $ids = $items->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $ids = $items->pluck('id')->all();
 
         return OnlinePayment::where('invoice_id', $invoice->id)
             ->where('status', 'pending')
