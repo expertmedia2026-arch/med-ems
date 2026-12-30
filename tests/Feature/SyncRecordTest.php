@@ -394,11 +394,102 @@ class SyncRecordTest extends TestCase
         Http::preventStrayRequests();
 
         $this->artisan('hospital:sync-records')
-            ->expectsOutputToContain('0 failed; 1 remain in the queue.')
+            ->expectsOutputToContain('0 failed; 0 conflict(s) need manual review; 1 remain in the queue.')
             ->expectsOutputToContain("Queued departments record {$recordId}: failed; attempts: 1.")
             ->expectsOutputToContain('Latest sync error: HTTP 503: Central unavailable')
             ->expectsOutputToContain('Next retry at:')
             ->assertSuccessful();
+    }
+
+    public function test_existing_http_conflict_is_parked_for_manual_review_instead_of_retried(): void
+    {
+        $hospital = $this->createHospital('record-sync-park-conflict');
+        config([
+            'offline.is_local_server' => true,
+            'offline.hospital_id' => $hospital->id,
+            'offline.server_url' => 'https://central.example.test',
+            'offline.sync_token' => 'sync-test-token',
+        ]);
+        $recordId = $this->newRecordId();
+        DB::table('hospital_sync_outbox')->insert([
+            'id' => (string) Str::uuid(),
+            'hospital_id' => $hospital->id,
+            'record_type' => 'invoices',
+            'record_id' => $recordId,
+            'operation' => 'upsert',
+            'payload' => json_encode(['id' => $recordId], JSON_THROW_ON_ERROR),
+            'status' => 'failed',
+            'attempts' => 6,
+            'next_attempt_at' => now()->addHour(),
+            'last_error' => 'HTTP 409: The central record changed since the local copy last synchronized.',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        Http::preventStrayRequests();
+
+        $this->artisan('hospital:sync-records')
+            ->expectsOutputToContain('0 failed; 1 conflict(s) need manual review; 1 remain in the queue.')
+            ->expectsOutputToContain("Queued invoices record {$recordId}: conflict; attempts: 6.")
+            ->expectsOutputToContain('HTTP 409: The central record changed since the local copy last synchronized.')
+            ->assertFailed();
+
+        $this->assertDatabaseHas('hospital_sync_outbox', [
+            'hospital_id' => $hospital->id,
+            'record_type' => 'invoices',
+            'record_id' => $recordId,
+            'status' => 'conflict',
+            'attempts' => 6,
+            'next_attempt_at' => null,
+        ]);
+
+        $this->artisan('hospital:sync-records')
+            ->expectsOutputToContain('1 conflict(s) need manual review; 1 remain in the queue.')
+            ->expectsOutputToContain("Queued invoices record {$recordId}: conflict; attempts: 6.")
+            ->assertSuccessful();
+    }
+
+    public function test_new_http_conflict_is_parked_for_manual_review_without_backoff_retries(): void
+    {
+        $hospital = $this->createHospital('record-sync-new-conflict');
+        config([
+            'offline.is_local_server' => true,
+            'offline.hospital_id' => $hospital->id,
+            'offline.server_url' => 'https://central.example.test',
+            'offline.sync_token' => 'sync-test-token',
+        ]);
+        $recordId = $this->newRecordId();
+        DB::table('hospital_sync_outbox')->insert([
+            'id' => (string) Str::uuid(),
+            'hospital_id' => $hospital->id,
+            'record_type' => 'invoices',
+            'record_id' => $recordId,
+            'operation' => 'upsert',
+            'payload' => json_encode(['id' => $recordId], JSON_THROW_ON_ERROR),
+            'status' => 'pending',
+            'attempts' => 0,
+            'next_attempt_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        Http::preventStrayRequests();
+        Http::fake(['https://central.example.test/api/sync/records' => Http::response([
+            'message' => 'The central record changed since the local copy last synchronized.',
+        ], 409)]);
+
+        $this->artisan('hospital:sync-records', ['--limit' => 1])
+            ->expectsOutputToContain('1 conflict(s) need manual review; 1 remain in the queue.')
+            ->expectsOutputToContain("Queued invoices record {$recordId}: conflict; attempts: 1.")
+            ->assertFailed();
+
+        $this->assertDatabaseHas('hospital_sync_outbox', [
+            'hospital_id' => $hospital->id,
+            'record_type' => 'invoices',
+            'record_id' => $recordId,
+            'status' => 'conflict',
+            'attempts' => 1,
+            'next_attempt_at' => null,
+            'last_error' => 'HTTP 409: The central record changed since the local copy last synchronized.',
+        ]);
     }
 
     public function test_unsent_edits_to_one_record_coalesce_without_creating_duplicate_queue_entries(): void

@@ -9,16 +9,17 @@ class HospitalRecordSyncSender
 {
     public function __construct(private readonly HospitalRecordSyncService $outbox) {}
 
-    /** @return array{sent:int,failed:int,remaining:int,configured:bool} */
+    /** @return array{sent:int,failed:int,conflict:int,new_conflicts:int,remaining:int,configured:bool} */
     public function send(int $limit = 50): array
     {
         $hospitalId = (string) config('offline.hospital_id');
         $baseUrl = trim((string) config('offline.server_url'));
         $token = trim((string) config('offline.sync_token'));
         if (! config('offline.is_local_server') || $hospitalId === '' || $baseUrl === '' || $token === '') {
-            return ['sent' => 0, 'failed' => 0, 'remaining' => 0, 'configured' => false];
+            return ['sent' => 0, 'failed' => 0, 'conflict' => 0, 'new_conflicts' => 0, 'remaining' => 0, 'configured' => false];
         }
 
+        $newConflicts = $this->outbox->parkHttpConflicts($hospitalId);
         $sent = 0;
         $failed = 0;
         for ($index = 0; $index < $limit; $index++) {
@@ -40,8 +41,14 @@ class HospitalRecordSyncSender
                         'files' => $files,
                     ]);
                 if (! $response->successful()) {
-                    $this->outbox->markFailed((string) $item->id, 'HTTP '.$response->status().': '.(string) ($response->json('message') ?? $response->body()));
-                    $failed++;
+                    $error = 'HTTP '.$response->status().': '.(string) ($response->json('message') ?? $response->body());
+                    if ($response->status() === 409) {
+                        $this->outbox->markConflict((string) $item->id, $error);
+                        $newConflicts++;
+                    } else {
+                        $this->outbox->markFailed((string) $item->id, $error);
+                        $failed++;
+                    }
 
                     continue;
                 }
@@ -54,6 +61,13 @@ class HospitalRecordSyncSender
         }
         $counts = $this->outbox->counts($hospitalId);
 
-        return ['sent' => $sent, 'failed' => $failed, 'remaining' => $counts['pending'] + $counts['failed'] + $counts['processing'], 'configured' => true];
+        return [
+            'sent' => $sent,
+            'failed' => $failed,
+            'conflict' => $counts['conflict'],
+            'new_conflicts' => $newConflicts,
+            'remaining' => $counts['pending'] + $counts['failed'] + $counts['processing'] + $counts['conflict'],
+            'configured' => true,
+        ];
     }
 }
