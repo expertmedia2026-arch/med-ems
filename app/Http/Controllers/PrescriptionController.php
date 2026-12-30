@@ -64,7 +64,8 @@ class PrescriptionController extends Controller
     {
         abort_unless($visit->isOpenFor($request->user()), 403);
 
-        $count = $prescriptions->placeOrder($visit, $request->user()->id);
+        $order = $prescriptions->placeOrder($visit, $request->user()->id);
+        $count = $order['count'];
         if ($count === 0) {
             return back()->with('error', 'Add at least one prescription before placing the pharmacy order.');
         }
@@ -74,6 +75,14 @@ class PrescriptionController extends Controller
             $visit,
             "A prescription order for {$visit->patient->full_name} ({$visit->patient->hospital_number}) is ready in the pharmacy queue.",
         );
+
+        if ($order['requires_nursing']) {
+            app(WorkflowNotificationService::class)->medicationNursesFor(
+                $visit,
+                'New medication administration order',
+                "Medication requiring administration at the hospital was ordered for {$visit->patient->full_name} ({$visit->patient->hospital_number}). It is awaiting payment and pharmacy dispensing.",
+            );
+        }
 
         return back()->with('success', $count === 1
             ? 'Prescription order sent to the pharmacy queue.'

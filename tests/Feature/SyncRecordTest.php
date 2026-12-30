@@ -9,6 +9,8 @@ use App\Models\Hospital;
 use App\Models\Invoice;
 use App\Models\Patient;
 use App\Models\User;
+use App\Models\Visit;
+use App\Notifications\HospitalActionNotification;
 use App\Services\BillingOperationsService;
 use App\Services\HospitalRecordSyncService;
 use App\Services\PatientSyncPuller;
@@ -16,6 +18,7 @@ use App\Support\HospitalContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -186,6 +189,65 @@ class SyncRecordTest extends TestCase
         $sync->receive($eventId, (string) $hospital->id, 'visits', 'upsert', $record, null, []);
 
         $this->assertSame(1, $nurse->notifications()->where('data->title', 'New patient check-in')->count());
+    }
+
+    public function test_centrally_received_new_charge_notifies_billing_staff_once(): void
+    {
+        Notification::fake();
+        $hospital = $this->createHospital('record-sync-billing-notification');
+        $admin = User::factory()->create(['hospital_id' => $hospital->id, 'role' => Role::Admin, 'is_active' => true]);
+        $accountant = User::factory()->create(['hospital_id' => $hospital->id, 'role' => Role::Accountant, 'is_active' => true]);
+        $receptionist = User::factory()->create(['hospital_id' => $hospital->id, 'role' => Role::Receptionist, 'is_active' => true]);
+        $otherHospital = $this->createHospital('record-sync-billing-other-tenant');
+        $otherAdmin = User::factory()->create(['hospital_id' => $otherHospital->id, 'role' => Role::Admin, 'is_active' => true]);
+        $patient = Patient::query()->create([
+            'hospital_id' => $hospital->id,
+            'hospital_number' => 'SYNC-BILL-001',
+            'first_name' => 'Amina',
+            'last_name' => 'Billpatient',
+            'gender' => 'female',
+            'date_of_birth' => '1990-03-04',
+        ]);
+        $visit = Visit::query()->create([
+            'hospital_id' => $hospital->id,
+            'patient_id' => $patient->id,
+            'status' => VisitStatus::InConsultation,
+            'checked_in_at' => now(),
+        ]);
+        $invoice = Invoice::query()->create([
+            'hospital_id' => $hospital->id,
+            'patient_id' => $patient->id,
+            'visit_id' => $visit->id,
+        ]);
+        $itemId = $this->newRecordId();
+        $eventId = (string) Str::uuid();
+        $record = [
+            'id' => $itemId,
+            'invoice_id' => $invoice->id,
+            'category' => 'drug',
+            'description' => 'Private drug detail is not exposed',
+            'quantity' => 1,
+            'unit_price' => '500.00',
+            'total' => '500.00',
+            'billable_type' => null,
+            'billable_id' => null,
+            'payment_id' => null,
+            'created_at' => now()->toDateTimeString(),
+            'updated_at' => now()->toDateTimeString(),
+        ];
+        $sync = app(HospitalRecordSyncService::class);
+
+        $sync->receive($eventId, (string) $hospital->id, 'invoice_items', 'upsert', $record, null, []);
+        $duplicate = $sync->receive($eventId, (string) $hospital->id, 'invoice_items', 'upsert', $record, null, []);
+
+        $this->assertTrue($duplicate['duplicate']);
+        Notification::assertSentToTimes($admin, HospitalActionNotification::class, 1);
+        Notification::assertSentToTimes($accountant, HospitalActionNotification::class, 1);
+        Notification::assertSentToTimes($receptionist, HospitalActionNotification::class, 1);
+        Notification::assertNotSentTo($otherAdmin, HospitalActionNotification::class);
+        $notification = Notification::sent($admin, HospitalActionNotification::class)->first();
+        $this->assertSame('New charge awaiting payment', $notification->toDatabase($admin)['title']);
+        $this->assertStringContainsString('Drug charge for Amina Billpatient', $notification->toDatabase($admin)['message']);
     }
 
     public function test_central_vitals_recognizes_outpatient_department_names_only_when_enabled(): void
@@ -561,6 +623,54 @@ class SyncRecordTest extends TestCase
             'record_id' => $recordId,
         ]);
         $this->assertDatabaseHas('patient_sync_pull_cursors', ['hospital_id' => $hospital->id, 'last_change_id' => 1]);
+    }
+
+    public function test_sync_status_summary_combines_patient_and_other_record_queues(): void
+    {
+        $hospital = $this->createHospital('record-sync-summary');
+        $admin = User::factory()->create([
+            'hospital_id' => $hospital->id,
+            'role' => Role::Admin,
+            'is_active' => true,
+        ]);
+        config([
+            'offline.is_local_server' => true,
+            'offline.hospital_id' => (string) $hospital->id,
+        ]);
+
+        DB::table('patient_sync_outbox')->insert([
+            'id' => (string) Str::uuid(),
+            'hospital_id' => $hospital->id,
+            'patient_id' => (string) Str::uuid(),
+            'payload' => json_encode(['first_name' => 'Test'], JSON_THROW_ON_ERROR),
+            'status' => 'failed',
+            'attempts' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('hospital_sync_outbox')->insert([
+            'id' => (string) Str::uuid(),
+            'hospital_id' => $hospital->id,
+            'record_type' => 'invoices',
+            'record_id' => (string) Str::uuid(),
+            'operation' => 'upsert',
+            'payload' => json_encode(['status' => 'unpaid'], JSON_THROW_ON_ERROR),
+            'status' => 'conflict',
+            'attempts' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('sync.outbox'))
+            ->assertOk()
+            ->assertViewHas('counts', [
+                'pending' => 0,
+                'failed' => 1,
+                'processing' => 0,
+                'conflict' => 1,
+                'sent' => 0,
+            ]);
     }
 
     private function createHospital(string $prefix): Hospital

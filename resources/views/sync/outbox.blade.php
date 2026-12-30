@@ -8,14 +8,15 @@
             <p class="mt-1 text-sm text-slate-600">Changes wait here until the internet connection is available and the sender receives confirmation.</p>
         </div>
 
-        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            @foreach ([['Pending', 'pending', 'text-slate-900'], ['Failed', 'failed', 'text-red-700'], ['Sending', 'processing', 'text-amber-700'], ['Sent', 'sent', 'text-green-700']] as [$label, $key, $color])
+        <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            @foreach ([['Pending', 'pending', 'text-slate-900'], ['Failed', 'failed', 'text-red-700'], ['Needs review', 'conflict', 'text-red-800'], ['Sending', 'processing', 'text-amber-700'], ['Sent', 'sent', 'text-green-700']] as [$label, $key, $color])
                 <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
                     <p class="text-xs font-bold uppercase tracking-wide text-slate-500">{{ $label }}</p>
                     <p class="mt-2 text-2xl font-bold {{ $color }}">{{ number_format($counts[$key]) }}</p>
                 </article>
             @endforeach
         </div>
+        <p class="-mt-5 text-xs text-slate-500">Totals combine patient changes and other record changes.</p>
 
         <section class="rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
             <h2 class="font-bold">Central updates</h2>

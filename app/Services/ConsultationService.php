@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Enums\AppointmentStatus;
 use App\Enums\Role;
 use App\Enums\VisitStatus;
-use App\Enums\WorkStatus;
 use App\Models\Department;
 use App\Models\DepartmentService;
 use App\Models\Drug;
@@ -178,11 +177,6 @@ class ConsultationService
             if ($visit->is_emergency && ($notes['disposition'] ?? null) === 'discharged') {
                 $this->medicationAdministration->assertReadyForDischarge($visit);
             }
-
-            $visit->prescriptions()
-                ->where('status', WorkStatus::Pending->value)
-                ->whereNull('pharmacy_ordered_at')
-                ->update(['pharmacy_ordered_at' => now()]);
 
             $visit->update($notes + ['status' => VisitStatus::Completed, 'closed_at' => now()]);
             $visit->appointment?->update(['status' => AppointmentStatus::Completed]);

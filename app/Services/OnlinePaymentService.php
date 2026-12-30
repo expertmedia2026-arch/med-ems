@@ -191,7 +191,9 @@ class OnlinePaymentService
                 'received_by' => null,
             ]);
 
-            InvoiceItem::whereIn('id', $items->pluck('id'))->update(['payment_id' => $payment->id]);
+            foreach ($items as $item) {
+                $item->update(['payment_id' => $payment->id]);
+            }
 
             // Paying the registration fee activates the portal login
             if ($items->contains('category', 'registration')) {

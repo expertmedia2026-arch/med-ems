@@ -396,7 +396,8 @@ class HospitalRecordSyncService
         $notifyDoctor = false;
         $notifyNurses = false;
         $notifyPatientOfPayment = false;
-        $result = DB::transaction(function () use ($eventId, $hospitalId, $table, $operation, $record, $baseSnapshot, $files, $recordId, &$notifyDoctor, &$notifyNurses, &$notifyPatientOfPayment): array {
+        $notifyBillingOfCharge = false;
+        $result = DB::transaction(function () use ($eventId, $hospitalId, $table, $operation, $record, $baseSnapshot, $files, $recordId, &$notifyDoctor, &$notifyNurses, &$notifyPatientOfPayment, &$notifyBillingOfCharge): array {
             $receipt = DB::table('hospital_sync_receipts')->where('id', $eventId)->first();
             if ($receipt) {
                 if ((string) $receipt->hospital_id !== $hospitalId || $receipt->record_type !== $table || (string) $receipt->record_id !== $recordId) {
@@ -436,6 +437,10 @@ class HospitalRecordSyncService
                     && ($record['status'] ?? null) === VisitStatus::WaitingTriage->value
                     && (! $existing || $existing->status !== VisitStatus::WaitingTriage->value);
                 $notifyPatientOfPayment = $table === 'payments' && ! $existing;
+                $notifyBillingOfCharge = $table === 'invoice_items'
+                    && ! $existing
+                    && ($record['category'] ?? null) !== 'registration'
+                    && (float) ($record['total'] ?? 0) > 0;
                 $this->assertForeignKeysBelongToHospital($table, $record, $hospitalId);
                 $row = $record;
                 $row['hospital_id'] = $hospitalId;
@@ -489,6 +494,33 @@ class HospitalRecordSyncService
                     $visit,
                     'New patient check-in',
                     "{$visit->patient->full_name} ({$visit->patient->hospital_number}) checked in and is awaiting consultation payment before triage.",
+                );
+            }
+        }
+
+        if ($notifyBillingOfCharge) {
+            $invoice = DB::table('invoices')
+                ->where('hospital_id', $hospitalId)
+                ->where('id', $record['invoice_id'])
+                ->first(['id', 'patient_id']);
+            $patient = $invoice
+                ? Patient::query()
+                    ->where('hospital_id', $hospitalId)
+                    ->whereKey($invoice->patient_id)
+                    ->first()
+                : null;
+
+            if ($invoice && $patient) {
+                $chargeLabel = match ($record['category'] ?? null) {
+                    'drug' => 'Drug',
+                    'emergency_item' => 'A&E item',
+                    default => (string) ($record['description'] ?? 'charge'),
+                };
+
+                app(WorkflowNotificationService::class)->billing(
+                    $hospitalId,
+                    'New charge awaiting payment',
+                    "A {$chargeLabel} charge for {$patient->full_name} ({$patient->hospital_number}) was added to Billing.",
                 );
             }
         }

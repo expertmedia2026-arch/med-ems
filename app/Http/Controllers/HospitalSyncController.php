@@ -17,13 +17,19 @@ class HospitalSyncController extends Controller
         abort_unless(config('offline.is_local_server'), 404);
 
         $hospitalId = (string) config('offline.hospital_id');
+        $patientCounts = $outbox->counts($hospitalId);
+        $recordCounts = $records->counts($hospitalId);
+        $counts = [];
+        foreach (['pending', 'failed', 'processing', 'conflict', 'sent'] as $status) {
+            $counts[$status] = ($patientCounts[$status] ?? 0) + ($recordCounts[$status] ?? 0);
+        }
 
         return view('sync.outbox', [
-            'counts' => $outbox->counts($hospitalId),
+            'counts' => $counts,
             'items' => $outbox->unresolved($hospitalId),
             'conflicts' => $puller->unresolvedConflicts($hospitalId),
             'pullCursor' => DB::table('patient_sync_pull_cursors')->where('hospital_id', $hospitalId)->first(),
-            'recordCounts' => $records->counts($hospitalId),
+            'recordCounts' => $recordCounts,
             'recordItems' => $records->unresolved($hospitalId),
             'recordConflicts' => $records->unresolvedConflicts($hospitalId),
         ]);

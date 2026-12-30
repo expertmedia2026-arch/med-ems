@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Drug stock and prescription rows are locked or reserved within transactions to
  * avoid concurrent over-allocation. Billing changes are synchronized alongside
- * prescription creation or removal.
+ * prescription creation or removal. Draft prescriptions stay outside the pharmacy
+ * queue until a doctor explicitly places the order.
  */
 class PrescriptionService
 {
@@ -32,8 +33,9 @@ class PrescriptionService
      * Validate allergies and stock, create a prescription, reserve quantity, and sync billing.
      *
      * The drug row is locked during the transaction. An allergy match or empty stock
-     * returns an error without creating a prescription. For successful in-facility
-     * administration orders, nurses are notified after commit.
+     * returns an error without creating a prescription. Creating an in-facility
+     * administration prescription does not notify nursing; notification is sent when
+     * the doctor places the pharmacy order.
      *
      * @param  Visit  $visit  Visit receiving the prescription.
      * @param  array<string, mixed>  $data  Validated prescription fields, including drug ID and requested quantity.
@@ -99,17 +101,6 @@ class PrescriptionService
             ];
         });
 
-        if (! $result['error'] && ($data['requires_in_facility_administration'] ?? false)) {
-            $visit->loadMissing('patient');
-            DB::afterCommit(function () use ($visit, $result) {
-                app(WorkflowNotificationService::class)->medicationNursesFor(
-                    $visit,
-                    'New medication administration order',
-                    "Drugs requiring administration at the hospital were ordered for {$visit->patient->full_name} ({$visit->patient->hospital_number}). {$result['drug']->display_name} is awaiting payment and pharmacy dispensing.",
-                );
-            });
-        }
-
         return $result;
     }
 
@@ -162,9 +153,9 @@ class PrescriptionService
      *
      * @param  Visit  $visit  Consultation whose prescriptions should be sent to pharmacy.
      * @param  int|string  $doctorId  Doctor ID that must own the active consultation.
-     * @return int Number of prescription rows marked as ordered.
+     * @return array{count: int, requires_nursing: bool} Number of ordered rows and whether nursing needs notification.
      */
-    public function placeOrder(Visit $visit, int|string $doctorId): int
+    public function placeOrder(Visit $visit, int|string $doctorId): array
     {
         abort_unless((HospitalSetting::current()->prescription_fulfillment_mode ?? 'in_house') === 'in_house', 422, 'This hospital issues external prescriptions.');
 
@@ -172,11 +163,21 @@ class PrescriptionService
             $visit = Visit::query()->lockForUpdate()->findOrFail($visit->id);
             abort_unless($visit->status === VisitStatus::InConsultation && $visit->doctor_id === $doctorId, 403, 'This consultation is not open for ordering.');
 
-            return $visit->prescriptions()
+            $prescriptions = $visit->prescriptions()
                 ->where('status', WorkStatus::Pending->value)
                 ->where('fulfillment_mode', 'in_house')
                 ->whereNull('pharmacy_ordered_at')
-                ->update(['pharmacy_ordered_at' => now()]);
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($prescriptions as $prescription) {
+                $prescription->update(['pharmacy_ordered_at' => now()]);
+            }
+
+            return [
+                'count' => $prescriptions->count(),
+                'requires_nursing' => $prescriptions->contains('requires_in_facility_administration', true),
+            ];
         });
     }
 }
