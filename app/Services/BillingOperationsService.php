@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Invoice;
-use App\Models\InvoiceItem;
 use App\Models\OnlinePayment;
 use App\Models\Payment;
 use App\Notifications\HospitalActionNotification;
@@ -89,10 +88,13 @@ class BillingOperationsService
                 'received_by' => $receiverId,
             ]);
 
-            InvoiceItem::whereIn('id', $items->pluck('id'))->update(['payment_id' => $payment->id]);
+            foreach ($items as $item) {
+                $item->update(['payment_id' => $payment->id]);
+            }
 
             if ($items->contains('category', 'registration')) {
-                $invoice->patient()->whereNull('registration_paid_at')->update(['registration_paid_at' => now()]);
+                $patient = $invoice->patient()->whereNull('registration_paid_at')->first();
+                $patient?->update(['registration_paid_at' => now()]);
             }
         });
 

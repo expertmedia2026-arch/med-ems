@@ -82,7 +82,7 @@ class User extends Authenticatable
 
         $departmentName = trim((string) $this->department?->name);
 
-        return preg_match('/\\bOPD\\b|^outpatient(?:\\s|$)/i', $departmentName) === 1;
+        return preg_match('/\\bOPD\\b|\\bout[\\s-]*patient\\b/i', $departmentName) === 1;
     }
 
     public function isEmergencyDepartmentStaff(): bool

@@ -867,6 +867,7 @@ return [
         'admission_dama_witnesses' => ['image_path' => 'local'],
         'hospital_settings' => ['logo_path' => 'public', 'administrator_signature_path' => 'local'],
         'lab_attachments' => ['path' => 'local'],
+        'patients' => ['photo_path' => 'local'],
     ],
     'excluded' => [
         'patients' => 'handled by the patient sync protocol; Phase 6 adds its photo file transfer separately',

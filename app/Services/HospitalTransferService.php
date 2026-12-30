@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
 
@@ -66,6 +67,7 @@ class HospitalTransferService
         }
 
         $rowsByTable = $this->sanitizeMissingNullableTenantReferences($rowsByTable);
+        $files = $this->collectFiles($rowsByTable);
 
         if ($rowCounts['hospitals'] !== 1) {
             throw new RuntimeException('The export must contain exactly one hospital.');
@@ -73,11 +75,12 @@ class HospitalTransferService
 
         $payload = [
             'format' => 'medems-hospital-snapshot',
-            'version' => 2,
+            'version' => 3,
             'exported_at' => now()->toIso8601String(),
             'hospital_id' => $hospitalId,
-            'scope' => 'all rows belonging to this hospital; platform-only accounts, sessions, access tokens and file contents are excluded',
+            'scope' => 'all rows belonging to this hospital and configured uploaded files; platform-only accounts, sessions and access tokens are excluded',
             'tables' => $rowsByTable,
+            'files' => $files,
         ];
 
         $this->writeJson($path, $payload);
@@ -115,6 +118,8 @@ class HospitalTransferService
         if (count($tables['hospitals'] ?? []) !== 1) {
             throw new RuntimeException('The transfer file must contain exactly one hospital row.');
         }
+
+        $files = $this->validateTransferFiles($tables, $payload['files'] ?? null, (int) $payload['version']);
 
         $inserted = 0;
         $unchanged = 0;
@@ -179,6 +184,8 @@ class HospitalTransferService
                 }
             }
         });
+
+        $this->restoreFiles($files);
 
         $this->repairLegacyIdSequences();
 
@@ -373,6 +380,137 @@ class HospitalTransferService
         );
     }
 
+    /** @param array<string, list<array<string, mixed>>> $rowsByTable @return array<string, array<string, array<string, string>>> */
+    private function collectFiles(array $rowsByTable): array
+    {
+        $files = [];
+
+        foreach ((array) config('offline_sync.files', []) as $table => $columns) {
+            foreach ($rowsByTable[$table] ?? [] as $row) {
+                foreach ($columns as $column => $disk) {
+                    $path = $row[$column] ?? null;
+                    if (! is_string($path) || $path === '') {
+                        continue;
+                    }
+
+                    $this->assertSafeStoragePath($path);
+                    $storage = Storage::disk($disk);
+                    if (! $storage->exists($path)) {
+                        throw new RuntimeException("The uploaded file [{$table}.{$column}] for record [{$row['id']}] is missing from storage.");
+                    }
+
+                    $contents = $storage->get($path);
+                    if (strlen($contents) > 20 * 1024 * 1024) {
+                        throw new RuntimeException("The uploaded file [{$table}.{$column}] for record [{$row['id']}] exceeds the 20 MB transfer limit.");
+                    }
+
+                    $files[$table][(string) $row['id']][$column] = base64_encode($contents);
+                }
+            }
+        }
+
+        return $files;
+    }
+
+    /**
+     * @param  array<string, list<array<string, mixed>>>  $tables
+     * @return list<array{disk: string, path: string, contents: string}>
+     */
+    private function validateTransferFiles(array $tables, mixed $files, int $version): array
+    {
+        if ($version === 2) {
+            foreach ((array) config('offline_sync.files', []) as $table => $columns) {
+                foreach ($tables[$table] ?? [] as $row) {
+                    foreach ($columns as $column => $_disk) {
+                        if (is_string($row[$column] ?? null) && $row[$column] !== '') {
+                            throw new RuntimeException('This older hospital export contains uploaded file paths but no file contents. Re-export the hospital on the Mac using the updated application.');
+                        }
+                    }
+                }
+            }
+
+            return [];
+        }
+
+        if (! is_array($files)) {
+            throw new RuntimeException('The hospital transfer file does not contain its uploaded file data. Export it again from the Mac.');
+        }
+
+        $allowedFiles = (array) config('offline_sync.files', []);
+        $rowsById = [];
+        foreach ($tables as $table => $rows) {
+            foreach ($rows as $row) {
+                if (is_array($row) && isset($row['id'])) {
+                    $rowsById[$table][(string) $row['id']] = $row;
+                }
+            }
+        }
+
+        $validated = [];
+        foreach ($files as $table => $records) {
+            if (! isset($allowedFiles[$table]) || ! is_array($records)) {
+                throw new RuntimeException('The hospital transfer file contains unsupported uploaded file data.');
+            }
+
+            foreach ($records as $recordId => $columns) {
+                $row = $rowsById[$table][(string) $recordId] ?? null;
+                if (! is_array($row) || ! is_array($columns)) {
+                    throw new RuntimeException('The hospital transfer file contains uploaded files for an unknown record.');
+                }
+
+                foreach ($columns as $column => $encoded) {
+                    if (! isset($allowedFiles[$table][$column]) || ! is_string($encoded)
+                        || ! is_string($row[$column] ?? null) || $row[$column] === '') {
+                        throw new RuntimeException('The hospital transfer file contains an invalid uploaded file entry.');
+                    }
+
+                    $path = $row[$column];
+                    $this->assertSafeStoragePath($path);
+                    $contents = base64_decode($encoded, true);
+                    if ($contents === false || strlen($contents) > 20 * 1024 * 1024) {
+                        throw new RuntimeException("The uploaded file [{$table}.{$column}] is invalid or exceeds the 20 MB transfer limit.");
+                    }
+
+                    $validated[] = [
+                        'disk' => $allowedFiles[$table][$column],
+                        'path' => $path,
+                        'contents' => $contents,
+                    ];
+                }
+            }
+        }
+
+        foreach ($allowedFiles as $table => $columns) {
+            foreach ($tables[$table] ?? [] as $row) {
+                foreach ($columns as $column => $_disk) {
+                    $path = $row[$column] ?? null;
+                    if (is_string($path) && $path !== '' && ! isset($files[$table][$row['id']][$column])) {
+                        throw new RuntimeException("The uploaded file [{$table}.{$column}] for record [{$row['id']}] is missing from the transfer file. Export it again from the Mac.");
+                    }
+                }
+            }
+        }
+
+        return $validated;
+    }
+
+    /** @param list<array{disk: string, path: string, contents: string}> $files */
+    private function restoreFiles(array $files): void
+    {
+        foreach ($files as $file) {
+            if (! Storage::disk($file['disk'])->put($file['path'], $file['contents'])) {
+                throw new RuntimeException("Could not restore uploaded file [{$file['path']}].");
+            }
+        }
+    }
+
+    private function assertSafeStoragePath(string $path): void
+    {
+        if ($path === '' || str_starts_with($path, '/') || str_contains($path, '..') || str_contains($path, '\\')) {
+            throw new RuntimeException('The hospital transfer contains an unsafe uploaded file path.');
+        }
+    }
+
     /**
      * @param  array<string, mixed>  $row
      * @param  array{name: string|null, columns: list<string>, foreign_schema: string|null, foreign_table: string, foreign_columns: list<string>, on_update: string|null, on_delete: string|null}  $foreignKey
@@ -526,7 +664,7 @@ class HospitalTransferService
             throw new RuntimeException('The hospital transfer file is not valid JSON.');
         }
 
-        if (! is_array($payload) || ($payload['format'] ?? null) !== 'medems-hospital-snapshot' || ($payload['version'] ?? null) !== 2) {
+        if (! is_array($payload) || ($payload['format'] ?? null) !== 'medems-hospital-snapshot' || ! in_array($payload['version'] ?? null, [2, 3], true)) {
             throw new RuntimeException('The hospital transfer file format or version is not supported.');
         }
 

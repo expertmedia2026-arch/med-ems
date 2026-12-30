@@ -6,10 +6,13 @@ use App\Enums\Role;
 use App\Enums\VisitStatus;
 use App\Models\Department;
 use App\Models\Hospital;
+use App\Models\Invoice;
 use App\Models\Patient;
 use App\Models\User;
+use App\Services\BillingOperationsService;
 use App\Services\HospitalRecordSyncService;
 use App\Services\PatientSyncPuller;
+use App\Support\HospitalContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -140,6 +143,191 @@ class SyncRecordTest extends TestCase
 
         $this->assertDatabaseCount('notifications', 1);
         $this->assertSame(1, $doctor->notifications()->where('data->title', 'Patient ready for consultation')->count());
+    }
+
+    public function test_centrally_received_check_in_notifies_the_assigned_department_nurse_once(): void
+    {
+        $hospital = $this->createHospital('record-sync-check-in-notification');
+        $department = Department::query()->create([
+            'hospital_id' => $hospital->id,
+            'name' => 'General Medicine',
+        ]);
+        $nurse = User::factory()->create([
+            'hospital_id' => $hospital->id,
+            'department_id' => $department->id,
+            'role' => Role::Nurse,
+            'is_active' => true,
+        ]);
+        $patient = Patient::query()->create([
+            'hospital_id' => $hospital->id,
+            'hospital_number' => 'SYNC-CHECKIN-001',
+            'first_name' => 'Ada',
+            'last_name' => 'Nursequeue',
+            'gender' => 'female',
+            'date_of_birth' => '1990-03-04',
+        ]);
+        $recordId = $this->newRecordId();
+        $eventId = (string) Str::uuid();
+        $record = [
+            'id' => $recordId,
+            'status' => VisitStatus::WaitingTriage->value,
+            'type' => 'consultation',
+            'checked_in_at' => now()->toDateTimeString(),
+            'created_at' => now()->toDateTimeString(),
+            'updated_at' => now()->toDateTimeString(),
+            'is_emergency' => false,
+            'is_brought_in_dead' => false,
+            'patient_id' => $patient->id,
+            'department_id' => $department->id,
+        ];
+        $sync = app(HospitalRecordSyncService::class);
+
+        $sync->receive($eventId, (string) $hospital->id, 'visits', 'upsert', $record, null, []);
+        $sync->receive($eventId, (string) $hospital->id, 'visits', 'upsert', $record, null, []);
+
+        $this->assertSame(1, $nurse->notifications()->where('data->title', 'New patient check-in')->count());
+    }
+
+    public function test_central_vitals_recognizes_outpatient_department_names_only_when_enabled(): void
+    {
+        $hospital = $this->createHospital('central-vitals-department-labels');
+        DB::table('hospital_modules')->insert([
+            'hospital_id' => $hospital->id,
+            'module' => 'central_vitals',
+            'enabled' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $department = Department::query()->create([
+            'hospital_id' => $hospital->id,
+            'name' => 'Urology Outpatient Clinic',
+        ]);
+        $nurse = User::factory()->create([
+            'hospital_id' => $hospital->id,
+            'department_id' => $department->id,
+            'role' => Role::Nurse,
+            'is_active' => true,
+        ]);
+
+        $this->assertTrue($nurse->isCentralVitalsNurse());
+
+        $department->update(['name' => 'General Medicine']);
+        $this->assertFalse($nurse->refresh()->isCentralVitalsNurse());
+
+        $department->update(['name' => 'Out Patient Department']);
+        $this->assertTrue($nurse->refresh()->isCentralVitalsNurse());
+
+        DB::table('hospital_modules')->where('hospital_id', $hospital->id)
+            ->where('module', 'central_vitals')->update(['enabled' => false]);
+        $this->assertFalse($nurse->refresh()->isCentralVitalsNurse());
+    }
+
+    public function test_centrally_received_payment_notifies_the_patient_portal_account_once(): void
+    {
+        $hospital = $this->createHospital('record-sync-payment-notification');
+        DB::table('hospital_modules')->insert([
+            'hospital_id' => $hospital->id,
+            'module' => 'patient_portal',
+            'enabled' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $patient = Patient::query()->create([
+            'hospital_id' => $hospital->id,
+            'hospital_number' => 'SYNC-PAYMENT-001',
+            'first_name' => 'Mina',
+            'last_name' => 'Paymentnotice',
+            'gender' => 'female',
+            'date_of_birth' => '1990-03-04',
+        ]);
+        $patientUser = User::factory()->create([
+            'hospital_id' => $hospital->id,
+            'patient_id' => $patient->id,
+            'role' => Role::Patient,
+            'is_active' => true,
+        ]);
+        $cashier = User::factory()->create([
+            'hospital_id' => $hospital->id,
+            'role' => Role::Cashier,
+            'is_active' => true,
+        ]);
+        $invoiceId = $this->newRecordId();
+        $paymentId = $this->newRecordId();
+        $eventId = (string) Str::uuid();
+        DB::table('invoices')->insert([
+            'id' => $invoiceId,
+            'hospital_id' => $hospital->id,
+            'patient_id' => $patient->id,
+            'invoice_number' => 'SYNC-PAYMENT-INV-001',
+            'total' => 2500,
+            'amount_paid' => 0,
+            'status' => 'unpaid',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $record = [
+            'id' => $paymentId,
+            'amount' => 2500,
+            'method' => 'cash',
+            'reference' => null,
+            'receipt_number' => 'RCP-SYNC-001',
+            'invoice_id' => $invoiceId,
+            'received_by' => $cashier->id,
+            'created_at' => now()->toDateTimeString(),
+            'updated_at' => now()->toDateTimeString(),
+        ];
+        $sync = app(HospitalRecordSyncService::class);
+
+        $sync->receive($eventId, (string) $hospital->id, 'payments', 'upsert', $record, null, []);
+        $sync->receive($eventId, (string) $hospital->id, 'payments', 'upsert', $record, null, []);
+
+        $this->assertSame(1, $patientUser->notifications()->where('data->title', 'Payment received')->count());
+        $this->assertDatabaseHas('payments', ['id' => $paymentId, 'hospital_id' => $hospital->id]);
+    }
+
+    public function test_local_payment_queues_paid_invoice_items_for_central_sync(): void
+    {
+        $hospital = $this->createHospital('record-sync-paid-invoice-item');
+        config([
+            'offline.is_local_server' => true,
+            'offline.hospital_id' => $hospital->id,
+        ]);
+        app(HospitalContext::class)->set($hospital->id);
+        $patient = Patient::query()->create([
+            'hospital_id' => $hospital->id,
+            'hospital_number' => 'SYNC-ITEM-001',
+            'first_name' => 'Bola',
+            'last_name' => 'Paiditem',
+            'gender' => 'female',
+            'date_of_birth' => '1990-03-04',
+        ]);
+        $cashier = User::factory()->create([
+            'hospital_id' => $hospital->id,
+            'role' => Role::Cashier,
+            'is_active' => true,
+        ]);
+        $invoice = Invoice::query()->create(['patient_id' => $patient->id]);
+        $item = $invoice->items()->create([
+            'category' => 'consultation',
+            'description' => 'Consultation',
+            'quantity' => 1,
+            'unit_price' => 2500,
+        ]);
+
+        $payment = app(BillingOperationsService::class)->recordPayment($invoice, [
+            'item_ids' => [$item->id],
+            'method' => 'cash',
+        ], $cashier->id);
+
+        $queuedItem = DB::table('hospital_sync_outbox')
+            ->where('hospital_id', $hospital->id)
+            ->where('record_type', 'invoice_items')
+            ->where('record_id', $item->id)
+            ->first();
+
+        $this->assertNotNull($payment);
+        $this->assertNotNull($queuedItem);
+        $this->assertSame($payment->id, json_decode($queuedItem->payload, true, flags: JSON_THROW_ON_ERROR)['payment_id']);
     }
 
     public function test_sender_keeps_failed_records_visible_for_retry(): void

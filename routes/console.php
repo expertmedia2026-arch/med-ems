@@ -6,7 +6,9 @@ use App\Services\MortuaryCaseService;
 use App\Support\HospitalContext;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
+use Illuminate\Support\Stringable;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -45,14 +47,23 @@ Schedule::command('mortuary:accrue-storage')->dailyAt('00:10')->withoutOverlappi
 Schedule::command('hospital:sync-patients')
     ->everyMinute()
     ->withoutOverlapping(20)
-    ->when(fn (): bool => (bool) config('offline.is_local_server'));
+    ->when(fn (): bool => (bool) config('offline.is_local_server'))
+    ->onFailureWithOutput(fn (Stringable $output) => Log::error('Scheduled hospital:sync-patients failed.', [
+        'output' => (string) $output,
+    ]));
 
 Schedule::command('hospital:sync-records')
     ->everyMinute()
     ->withoutOverlapping(20)
-    ->when(fn (): bool => (bool) config('offline.is_local_server'));
+    ->when(fn (): bool => (bool) config('offline.is_local_server'))
+    ->onFailureWithOutput(fn (Stringable $output) => Log::error('Scheduled hospital:sync-records failed.', [
+        'output' => (string) $output,
+    ]));
 
 Schedule::command('hospital:pull-changes')
     ->everyMinute()
     ->withoutOverlapping(20)
-    ->when(fn (): bool => (bool) config('offline.is_local_server'));
+    ->when(fn (): bool => (bool) config('offline.is_local_server'))
+    ->onFailureWithOutput(fn (Stringable $output) => Log::error('Scheduled hospital:pull-changes failed.', [
+        'output' => (string) $output,
+    ]));
