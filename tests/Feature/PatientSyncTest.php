@@ -302,7 +302,9 @@ class PatientSyncTest extends TestCase
                 ->push(['accepted' => true], 200),
         ]);
 
-        $this->artisan('hospital:sync-patients', ['--limit' => 1])->assertFailed();
+        $this->artisan('hospital:sync-patients', ['--limit' => 1])
+            ->expectsOutputToContain('Latest sync error: HTTP 503: Central server unavailable.')
+            ->assertFailed();
 
         $outbox = DB::table('patient_sync_outbox')->first();
         $this->assertSame('failed', $outbox->status);

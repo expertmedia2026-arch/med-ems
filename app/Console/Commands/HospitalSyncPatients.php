@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\PatientSyncOutboxService;
 use App\Services\PatientSyncSender;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -11,7 +12,7 @@ use Illuminate\Console\Command;
 #[Description('Send pending patient changes from the configured local hospital to the central server')]
 class HospitalSyncPatients extends Command
 {
-    public function handle(PatientSyncSender $sender): int
+    public function handle(PatientSyncSender $sender, PatientSyncOutboxService $outbox): int
     {
         $limit = filter_var($this->option('limit'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 500]]);
         if ($limit === false) {
@@ -28,6 +29,15 @@ class HospitalSyncPatients extends Command
         }
 
         $this->info("Sent: {$result['sent']}; failed this run: {$result['failed']}; remaining: {$result['remaining']}.");
+
+        if ($result['failed'] > 0) {
+            $lastError = $outbox->unresolved((string) config('offline.hospital_id'))
+                ->first(fn (object $item): bool => filled($item->last_error));
+
+            if ($lastError) {
+                $this->error('Latest sync error: '.$lastError->last_error);
+            }
+        }
 
         return $result['failed'] > 0 ? self::FAILURE : self::SUCCESS;
     }

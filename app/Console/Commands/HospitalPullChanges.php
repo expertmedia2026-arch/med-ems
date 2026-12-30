@@ -2,9 +2,11 @@
 
 namespace App\Console\Commands;
 
+use App\Services\PatientSyncPuller;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Throwable;
 
 #[Signature('hospital:pull-changes {--limit=100 : Maximum number of patient changes to apply in this run}')]
 #[Description('Pull patient changes from the central server for this offline hospital')]
@@ -19,7 +21,13 @@ class HospitalPullChanges extends Command
             return self::FAILURE;
         }
 
-        $result = $puller->pull($limit);
+        try {
+            $result = $puller->pull($limit);
+        } catch (Throwable $exception) {
+            $this->error('Pull failed: '.$exception->getMessage());
+
+            return self::FAILURE;
+        }
         if (! $result['configured']) {
             $this->error('Set IS_LOCAL_SERVER, HOSPITAL_ID, SYNC_SERVER_URL, and SYNC_TOKEN before pulling changes.');
 
