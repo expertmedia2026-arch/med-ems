@@ -27,7 +27,7 @@
 
         <section class="rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
             <h2 class="font-bold">Other record sync queue</h2>
-            <p class="mt-1 text-sm text-slate-600">Pending {{ $recordCounts['pending'] }}, failed {{ $recordCounts['failed'] }}, sending {{ $recordCounts['processing'] }}, sent {{ $recordCounts['sent'] }}.</p>
+            <p class="mt-1 text-sm text-slate-600">Pending {{ $recordCounts['pending'] }}, failed {{ $recordCounts['failed'] }}, needs review {{ $recordCounts['conflict'] }}, sending {{ $recordCounts['processing'] }}, sent {{ $recordCounts['sent'] }}.</p>
             <div class="mt-4 overflow-x-auto">
                 <table class="min-w-[760px] text-left text-sm">
                     <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-5 py-3">Type</th><th class="px-5 py-3">Record ID</th><th class="px-5 py-3">Status</th><th class="px-5 py-3">Attempts</th><th class="px-5 py-3">Last error</th></tr></thead>
@@ -99,7 +99,7 @@
         <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
             <div class="border-b border-slate-200 px-5 py-4">
                 <h2 class="font-bold">Items needing attention</h2>
-                <p class="mt-1 text-sm text-slate-500">Failed items retry automatically. They remain listed here until the central server acknowledges them.</p>
+                <p class="mt-1 text-sm text-slate-500">Temporary failures retry automatically. A conflict needs both copies reconciled before its outgoing item can be retried.</p>
             </div>
             <div class="overflow-x-auto">
                 <table class="min-w-[760px] text-left text-sm">

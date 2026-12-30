@@ -20,7 +20,7 @@ class HospitalSyncRecords extends Command
 
             return self::FAILURE;
         }
-        $this->info("Sent {$result['sent']} record change(s); {$result['failed']} failed; {$result['remaining']} remain in the queue.");
+        $this->info("Sent {$result['sent']} record change(s); {$result['failed']} failed; {$result['conflict']} conflict(s) need manual review; {$result['remaining']} remain in the queue.");
 
         if ($result['remaining'] > 0) {
             $unresolved = $outbox->unresolved((string) config('offline.hospital_id'));
@@ -40,6 +40,6 @@ class HospitalSyncRecords extends Command
             }
         }
 
-        return $result['failed'] > 0 ? self::FAILURE : self::SUCCESS;
+        return $result['failed'] > 0 || $result['new_conflicts'] > 0 ? self::FAILURE : self::SUCCESS;
     }
 }

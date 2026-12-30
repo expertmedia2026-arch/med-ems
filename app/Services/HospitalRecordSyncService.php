@@ -215,7 +215,7 @@ class HospitalRecordSyncService
         ]);
     }
 
-    /** @return array{pending:int,failed:int,processing:int,sent:int} */
+    /** @return array{pending:int,failed:int,processing:int,conflict:int,sent:int} */
     public function counts(string $hospitalId): array
     {
         $counts = DB::table('hospital_sync_outbox')->where('hospital_id', $hospitalId)
@@ -225,8 +225,39 @@ class HospitalRecordSyncService
             'pending' => (int) ($counts['pending'] ?? 0),
             'failed' => (int) ($counts['failed'] ?? 0),
             'processing' => (int) ($counts['processing'] ?? 0),
+            'conflict' => (int) ($counts['conflict'] ?? 0),
             'sent' => (int) ($counts['sent'] ?? 0),
         ];
+    }
+
+    public function markConflict(string $outboxId, string $error): void
+    {
+        $item = DB::table('hospital_sync_outbox')->where('id', $outboxId)->where('status', 'processing')->first();
+        if (! $item) {
+            throw new RuntimeException('The claimed hospital sync item disappeared.');
+        }
+
+        DB::table('hospital_sync_outbox')->where('id', $outboxId)->update([
+            'status' => 'conflict',
+            'attempts' => (int) $item->attempts + 1,
+            'last_error' => Str::limit($error, 1000, ''),
+            'next_attempt_at' => null,
+            'locked_until' => null,
+            'updated_at' => now(),
+        ]);
+    }
+
+    public function parkHttpConflicts(string $hospitalId): int
+    {
+        return DB::table('hospital_sync_outbox')
+            ->where('hospital_id', $hospitalId)
+            ->where('status', 'failed')
+            ->where('last_error', 'like', 'HTTP 409:%')
+            ->update([
+                'status' => 'conflict',
+                'next_attempt_at' => null,
+                'updated_at' => now(),
+            ]);
     }
 
     /** @return Collection<int, object> */
