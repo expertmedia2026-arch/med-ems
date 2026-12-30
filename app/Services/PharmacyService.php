@@ -359,8 +359,9 @@ class PharmacyService
     /**
      * Constrain a prescription query to pending orders visible in pharmacy.
      *
-     * Orders must be sent to pharmacy or belong to an eligible completed, inpatient,
-     * or emergency visit, and are hidden when the visit disposition is deceased.
+     * Consultation orders must be explicitly sent to pharmacy. Inpatient and emergency
+     * workflows remain eligible for their existing automatic handoff. Deceased visits
+     * are always hidden.
      *
      * @param  HasMany|Builder  $query  Prescription query to constrain.
      * @return HasMany|Builder Filtered pending-order query.
@@ -370,7 +371,7 @@ class PharmacyService
         return $query->pending()->where(fn ($visible) => $visible
             ->whereNotNull('pharmacy_ordered_at')
             ->orWhereHas('visit', fn ($visit) => $visit
-                ->whereIn('status', [VisitStatus::Completed->value, VisitStatus::Inpatient->value])
+                ->where('status', VisitStatus::Inpatient->value)
                 ->orWhere('is_emergency', true)))
             ->whereHas('visit', fn ($visit) => $visit->where(fn ($open) => $open
                 ->whereNull('disposition')
