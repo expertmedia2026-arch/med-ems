@@ -3,7 +3,10 @@
 namespace Tests\Feature;
 
 use App\Enums\Role;
+use App\Enums\VisitStatus;
+use App\Models\Department;
 use App\Models\Hospital;
+use App\Models\Patient;
 use App\Models\User;
 use App\Services\HospitalRecordSyncSender;
 use App\Services\HospitalRecordSyncService;
@@ -93,6 +96,51 @@ class SyncRecordTest extends TestCase
         ])->assertConflict();
 
         $this->assertDatabaseHas('departments', ['id' => $recordId, 'hospital_id' => $owner->id, 'name' => 'Owned elsewhere']);
+    }
+
+    public function test_centrally_received_triage_completion_notifies_the_assigned_doctor_once(): void
+    {
+        $hospital = $this->createHospital('record-sync-triage-notification');
+        $department = Department::query()->create([
+            'hospital_id' => $hospital->id,
+            'name' => 'General Medicine',
+        ]);
+        $doctor = User::factory()->create([
+            'hospital_id' => $hospital->id,
+            'department_id' => $department->id,
+            'role' => Role::Doctor,
+            'is_active' => true,
+        ]);
+        $patient = Patient::query()->create([
+            'hospital_id' => $hospital->id,
+            'hospital_number' => 'SYNC-TRIAGE-001',
+            'first_name' => 'Mina',
+            'last_name' => 'Testpatient',
+            'gender' => 'female',
+            'date_of_birth' => '1990-03-04',
+        ]);
+        $recordId = $this->newRecordId();
+        $eventId = (string) Str::uuid();
+        $record = [
+            'id' => $recordId,
+            'status' => VisitStatus::WaitingDoctor->value,
+            'type' => 'consultation',
+            'checked_in_at' => now()->toDateTimeString(),
+            'created_at' => now()->toDateTimeString(),
+            'updated_at' => now()->toDateTimeString(),
+            'is_emergency' => false,
+            'is_brought_in_dead' => false,
+            'patient_id' => $patient->id,
+            'doctor_id' => $doctor->id,
+            'department_id' => $department->id,
+        ];
+        $sync = app(HospitalRecordSyncService::class);
+
+        $sync->receive($eventId, (string) $hospital->id, 'visits', 'upsert', $record, null, []);
+        $sync->receive($eventId, (string) $hospital->id, 'visits', 'upsert', $record, null, []);
+
+        $this->assertDatabaseCount('notifications', 1);
+        $this->assertSame(1, $doctor->notifications()->where('data->title', 'Patient ready for consultation')->count());
     }
 
     public function test_sender_keeps_failed_records_visible_for_retry(): void

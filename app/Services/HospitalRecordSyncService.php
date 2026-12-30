@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Enums\VisitStatus;
+use App\Models\Visit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -358,7 +360,8 @@ class HospitalRecordSyncService
             throw new ConflictHttpException('The synchronized baseline contains columns outside the allowlist.');
         }
 
-        return DB::transaction(function () use ($eventId, $hospitalId, $table, $operation, $record, $baseSnapshot, $files, $recordId): array {
+        $notifyDoctor = false;
+        $result = DB::transaction(function () use ($eventId, $hospitalId, $table, $operation, $record, $baseSnapshot, $files, $recordId, &$notifyDoctor): array {
             $receipt = DB::table('hospital_sync_receipts')->where('id', $eventId)->first();
             if ($receipt) {
                 if ((string) $receipt->hospital_id !== $hospitalId || $receipt->record_type !== $table || (string) $receipt->record_id !== $recordId) {
@@ -391,6 +394,9 @@ class HospitalRecordSyncService
 
                 DB::table('hospital_sync_states')->where('hospital_id', $hospitalId)->where('record_type', $table)->where('record_id', $recordId)->delete();
             } else {
+                $notifyDoctor = $table === 'visits'
+                    && ($record['status'] ?? null) === VisitStatus::WaitingDoctor->value
+                    && (! $existing || $existing->status !== VisitStatus::WaitingDoctor->value);
                 $this->assertForeignKeysBelongToHospital($table, $record, $hospitalId);
                 $row = $record;
                 $row['hospital_id'] = $hospitalId;
@@ -415,6 +421,24 @@ class HospitalRecordSyncService
 
             return ['duplicate' => false];
         }, 3);
+
+        if ($notifyDoctor) {
+            $visit = Visit::query()
+                ->where('hospital_id', $hospitalId)
+                ->whereKey($recordId)
+                ->with('patient')
+                ->first();
+
+            if ($visit) {
+                app(WorkflowNotificationService::class)->doctorsFor(
+                    $visit,
+                    'Patient ready for consultation',
+                    "{$visit->patient->full_name} ({$visit->patient->hospital_number}) has completed triage and is waiting for a doctor.",
+                );
+            }
+        }
+
+        return $result;
     }
 
     /** @param array<string, mixed> $incoming @param array<string, mixed> $expected */
