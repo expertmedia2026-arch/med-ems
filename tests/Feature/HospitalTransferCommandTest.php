@@ -13,12 +13,71 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class HospitalTransferCommandTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_export_and_import_transfers_patient_photo_bytes_and_rejects_old_path_only_exports(): void
+    {
+        Storage::fake('local');
+        $hospital = Hospital::query()->create([
+            'name' => 'Photo Transfer Hospital',
+            'slug' => 'photo-transfer-hospital',
+            'offline_enabled' => false,
+        ]);
+        $patient = Patient::query()->create([
+            'hospital_id' => $hospital->id,
+            'hospital_number' => 'PHOTO-TRANSFER-001',
+            'first_name' => 'Photo',
+            'last_name' => 'Transfer',
+            'gender' => 'female',
+            'date_of_birth' => '1990-01-01',
+        ]);
+        $photoPath = 'patient-photos/photo-transfer.jpg';
+        $photoContents = 'dummy patient photo bytes';
+        Storage::disk('local')->put($photoPath, $photoContents);
+        $patient->update(['photo_path' => $photoPath]);
+        $path = "hospital-transfers/{$hospital->id}-with-photo.json";
+
+        $this->artisan('hospital:export', [
+            'hospital' => $hospital->id,
+            'path' => $path,
+            '--enable-offline' => true,
+        ])->assertSuccessful();
+
+        $payload = json_decode(file_get_contents(storage_path("app/{$path}")), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame(3, $payload['version']);
+        $this->assertSame(
+            base64_encode($photoContents),
+            $payload['files']['patients'][$patient->id]['photo_path'],
+        );
+
+        $oldPath = "hospital-transfers/{$hospital->id}-without-photo-bytes.json";
+        $oldPayload = $payload;
+        $oldPayload['version'] = 2;
+        unset($oldPayload['files']);
+        file_put_contents(storage_path("app/{$oldPath}"), json_encode($oldPayload, JSON_THROW_ON_ERROR));
+        DB::table('patients')->where('id', $patient->id)->delete();
+        config([
+            'offline.is_local_server' => true,
+            'offline.hospital_id' => $hospital->id,
+        ]);
+
+        $this->artisan('hospital:import', ['path' => $oldPath])
+            ->expectsOutputToContain('older hospital export contains uploaded file paths')
+            ->assertFailed();
+        $this->assertDatabaseMissing('patients', ['id' => $patient->id]);
+
+        $this->artisan('hospital:import', ['path' => $path])->assertSuccessful();
+        Storage::disk('local')->assertExists($photoPath);
+        $this->assertSame($photoContents, Storage::disk('local')->get($photoPath));
+        unlink(storage_path("app/{$path}"));
+        unlink(storage_path("app/{$oldPath}"));
+    }
 
     public function test_export_and_import_round_trip_preserves_staff_roles_and_department_links(): void
     {

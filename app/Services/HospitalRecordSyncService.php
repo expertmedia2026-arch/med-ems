@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Enums\VisitStatus;
+use App\Models\Patient;
 use App\Models\Visit;
+use App\Notifications\HospitalActionNotification;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -361,7 +363,9 @@ class HospitalRecordSyncService
         }
 
         $notifyDoctor = false;
-        $result = DB::transaction(function () use ($eventId, $hospitalId, $table, $operation, $record, $baseSnapshot, $files, $recordId, &$notifyDoctor): array {
+        $notifyNurses = false;
+        $notifyPatientOfPayment = false;
+        $result = DB::transaction(function () use ($eventId, $hospitalId, $table, $operation, $record, $baseSnapshot, $files, $recordId, &$notifyDoctor, &$notifyNurses, &$notifyPatientOfPayment): array {
             $receipt = DB::table('hospital_sync_receipts')->where('id', $eventId)->first();
             if ($receipt) {
                 if ((string) $receipt->hospital_id !== $hospitalId || $receipt->record_type !== $table || (string) $receipt->record_id !== $recordId) {
@@ -397,6 +401,10 @@ class HospitalRecordSyncService
                 $notifyDoctor = $table === 'visits'
                     && ($record['status'] ?? null) === VisitStatus::WaitingDoctor->value
                     && (! $existing || $existing->status !== VisitStatus::WaitingDoctor->value);
+                $notifyNurses = $table === 'visits'
+                    && ($record['status'] ?? null) === VisitStatus::WaitingTriage->value
+                    && (! $existing || $existing->status !== VisitStatus::WaitingTriage->value);
+                $notifyPatientOfPayment = $table === 'payments' && ! $existing;
                 $this->assertForeignKeysBelongToHospital($table, $record, $hospitalId);
                 $row = $record;
                 $row['hospital_id'] = $hospitalId;
@@ -435,6 +443,51 @@ class HospitalRecordSyncService
                     'Patient ready for consultation',
                     "{$visit->patient->full_name} ({$visit->patient->hospital_number}) has completed triage and is waiting for a doctor.",
                 );
+            }
+        }
+
+        if ($notifyNurses) {
+            $visit = Visit::query()
+                ->where('hospital_id', $hospitalId)
+                ->whereKey($recordId)
+                ->with('patient')
+                ->first();
+
+            if ($visit) {
+                app(WorkflowNotificationService::class)->nursesFor(
+                    $visit,
+                    'New patient check-in',
+                    "{$visit->patient->full_name} ({$visit->patient->hospital_number}) checked in and is awaiting consultation payment before triage.",
+                );
+            }
+        }
+
+        if ($notifyPatientOfPayment) {
+            $invoice = DB::table('invoices')
+                ->where('hospital_id', $hospitalId)
+                ->where('id', $record['invoice_id'])
+                ->first(['id', 'patient_id']);
+            $patient = $invoice
+                ? Patient::query()
+                    ->where('hospital_id', $hospitalId)
+                    ->whereKey($invoice->patient_id)
+                    ->with('user')
+                    ->first()
+                : null;
+            $patientUser = $patient?->user;
+            $patientPortalEnabled = DB::table('hospital_modules')
+                ->where('hospital_id', $hospitalId)
+                ->where('module', 'patient_portal')
+                ->where('enabled', true)
+                ->exists();
+
+            if ($patientUser && $patientPortalEnabled) {
+                $patientUser->notify(new HospitalActionNotification(
+                    'Payment received',
+                    'A payment of ₦'.number_format((float) $record['amount'], 2).' was recorded for your invoice.',
+                    route('portal.invoices.show', $invoice->id),
+                    'receipt',
+                ));
             }
         }
 
