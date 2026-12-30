@@ -8,7 +8,6 @@ use App\Models\Department;
 use App\Models\Hospital;
 use App\Models\Patient;
 use App\Models\User;
-use App\Services\HospitalRecordSyncSender;
 use App\Services\HospitalRecordSyncService;
 use App\Services\PatientSyncPuller;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -169,9 +168,9 @@ class SyncRecordTest extends TestCase
         Http::preventStrayRequests();
         Http::fake(['https://central.example.test/api/sync/records' => Http::response(['message' => 'Central unavailable'], 503)]);
 
-        $result = app(HospitalRecordSyncSender::class)->send();
-
-        $this->assertSame(1, $result['failed']);
+        $this->artisan('hospital:sync-records', ['--limit' => 1])
+            ->expectsOutputToContain('Latest sync error: HTTP 503: Central unavailable')
+            ->assertFailed();
         $this->assertDatabaseHas('hospital_sync_outbox', [
             'hospital_id' => $hospital->id,
             'status' => 'failed',

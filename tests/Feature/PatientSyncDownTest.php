@@ -72,6 +72,55 @@ class PatientSyncDownTest extends TestCase
         $this->withToken($token)->getJson('/api/sync/changes')->assertForbidden();
     }
 
+    public function test_pull_changes_command_resolves_the_puller_and_succeeds_with_an_empty_page(): void
+    {
+        $hospital = $this->createHospital('sync-down-command', true);
+        config([
+            'offline.is_local_server' => true,
+            'offline.hospital_id' => $hospital->id,
+            'offline.server_url' => 'https://central.example.test',
+            'offline.sync_token' => 'pull-test-token',
+        ]);
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://central.example.test/api/sync/changes*' => Http::response([
+                'success' => true,
+                'data' => ['changes' => [], 'has_more' => false],
+            ]),
+        ]);
+
+        $this->artisan('hospital:pull-changes')
+            ->expectsOutputToContain('Applied: 0; deleted: 0; conflicts: 0; more available: no.')
+            ->assertSuccessful();
+    }
+
+    public function test_pull_changes_command_reports_remote_failure_without_an_uncaught_exception(): void
+    {
+        $hospital = $this->createHospital('sync-down-command-failure', true);
+        config([
+            'offline.is_local_server' => true,
+            'offline.hospital_id' => $hospital->id,
+            'offline.server_url' => 'https://central.example.test',
+            'offline.sync_token' => 'pull-test-token',
+        ]);
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://central.example.test/api/sync/changes*' => Http::response([
+                'message' => 'Central server unavailable.',
+            ], 503),
+        ]);
+
+        $this->artisan('hospital:pull-changes')
+            ->expectsOutputToContain('Pull failed: HTTP 503: Central server unavailable.')
+            ->assertFailed();
+
+        $this->assertDatabaseHas('patient_sync_pull_cursors', [
+            'hospital_id' => $hospital->id,
+            'last_change_id' => 0,
+            'last_error' => 'HTTP 503: Central server unavailable.',
+        ]);
+    }
+
     public function test_pull_applies_new_patients_and_records_conflicts_without_overwriting_local_data(): void
     {
         $hospital = $this->createHospital('sync-down-local', true);
